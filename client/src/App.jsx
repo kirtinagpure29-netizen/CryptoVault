@@ -1,122 +1,230 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import React, { useEffect, useState } from 'react';
+import { Sidebar } from './components/layout/Sidebar.jsx';
+import { Navbar } from './components/layout/Navbar.jsx';
+import { LandingPage } from './pages/LandingPage.jsx';
+import { LoginPage } from './pages/auth/LoginPage.jsx';
+import { RegisterPage } from './pages/auth/RegisterPage.jsx';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage.jsx';
+import { EmailVerificationPage } from './pages/auth/EmailVerificationPage.jsx';
+import { MainDashboardPage } from './pages/dashboard/MainDashboardPage.jsx';
+import { ProfilePage } from './pages/dashboard/ProfilePage.jsx';
+import { SettingsPage } from './pages/dashboard/SettingsPage.jsx';
+import { clearAuthToken, member1Api, setAuthToken } from './services/api.js';
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [publicView, setPublicView] = useState('landing'); // 'landing' | 'auth'
+  const [authView, setAuthView] = useState('login'); // 'login' | 'register' | 'forgot-password' | 'email-verification'
+  const [hasUsers, setHasUsers] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [previewOtp, setPreviewOtp] = useState('');
 
+  const [activePage, setActivePage] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
+
+  const [user, setUser] = useState(null);
+  const [sessions, setSessions] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [settings, setSettings] = useState({
+    twoFactorEnabled: true,
+    loginAlerts: true,
+    weeklySecurityDigest: true,
+    sessionTimeoutMinutes: '30',
+  });
+
+  const refreshBootstrapStatus = async () => {
+    try {
+      const status = await member1Api.getBootstrapStatus();
+      setHasUsers(Boolean(status.hasUsers));
+    } catch {
+      setHasUsers(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshBootstrapStatus();
+  }, []);
+
+  const loadDashboard = async () => {
+    setIsLoadingDashboard(true);
+    try {
+      const payload = await member1Api.getDashboard();
+      setUser(payload.user);
+      setSessions(payload.sessions || []);
+      setActivities(payload.activities || []);
+      if (payload.settings) {
+        setSettings(payload.settings);
+      }
+    } finally {
+      setIsLoadingDashboard(false);
+    }
+  };
+
+  const handleAuthSuccess = async ({ token, user: authedUser }) => {
+    setAuthToken(token);
+    setUser(authedUser);
+    setIsAuthenticated(true);
+    setActivePage('dashboard');
+    await loadDashboard();
+  };
+
+  const handleRegisterSuccess = (email, otp) => {
+    setPendingEmail(email);
+    setPreviewOtp(otp);
+    setHasUsers(true);
+    setAuthView('email-verification');
+  };
+
+  const handleRequireVerification = (email, otp) => {
+    setPendingEmail(email);
+    setPreviewOtp(otp);
+    setAuthView('email-verification');
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await member1Api.logout();
+    } catch {
+      // ignore if session already cleared
+    }
+    clearAuthToken();
+    setIsAuthenticated(false);
+    setUser(null);
+    setSessions([]);
+    setActivities([]);
+    setPublicView('landing');
+    setAuthView('login');
+    setMobileMenuOpen(false);
+    refreshBootstrapStatus();
+  };
+
+  // Unauthenticated Experience: Intro Landing Page -> Auth Pages (No Sidebar)
+  if (!isAuthenticated || !user) {
+    if (publicView === 'landing') {
+      return (
+        <LandingPage
+          onSignIn={() => {
+            setAuthView('login');
+            setPublicView('auth');
+          }}
+          onGetStarted={() => {
+            setAuthView('register');
+            setPublicView('auth');
+          }}
+        />
+      );
+    }
+
+    if (authView === 'register') {
+      return (
+        <RegisterPage
+          onNavigateAuth={setAuthView}
+          onBackHome={() => setPublicView('landing')}
+          onRegisterSuccess={handleRegisterSuccess}
+        />
+      );
+    }
+    if (authView === 'forgot-password') {
+      return (
+        <ForgotPasswordPage
+          onNavigateAuth={setAuthView}
+          onBackHome={() => setPublicView('landing')}
+        />
+      );
+    }
+    if (authView === 'email-verification') {
+      return (
+        <EmailVerificationPage
+          email={pendingEmail}
+          initialPreviewOtp={previewOtp}
+          onNavigateAuth={setAuthView}
+          onBackHome={() => setPublicView('landing')}
+          onVerified={handleAuthSuccess}
+        />
+      );
+    }
+    return (
+      <LoginPage
+        hasUsers={hasUsers}
+        onNavigateAuth={setAuthView}
+        onBackHome={() => setPublicView('landing')}
+        onLoginSuccess={handleAuthSuccess}
+        onRequireVerification={handleRequireVerification}
+      />
+    );
+  }
+
+  // Authenticated Workspace (Sidebar + Navbar + Dashboard Pages)
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex">
+      <Sidebar
+        activePage={activePage}
+        user={user}
+        onNavigate={setActivePage}
+        onSignOut={handleSignOut}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-      <div className="ticks"></div>
+      <div className="flex-1 flex flex-col min-w-0">
+        <Navbar
+          activePage={activePage}
+          user={user}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onNavigate={setActivePage}
+        />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
+          {activePage === 'dashboard' && (
+            <MainDashboardPage
+              user={user}
+              sessions={sessions}
+              activities={activities}
+              searchQuery={searchQuery}
+              isLoading={isLoadingDashboard}
+              onNavigate={setActivePage}
+            />
+          )}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          {activePage === 'profile' && (
+            <ProfilePage
+              user={user}
+              sessions={sessions}
+              onProfileUpdated={async (updatedUser) => {
+                setUser(updatedUser);
+                await loadDashboard();
+              }}
+              onSessionRevoked={async () => {
+                await loadDashboard();
+              }}
+            />
+          )}
+
+          {activePage === 'settings' && (
+            <SettingsPage
+              settings={settings}
+              onSettingsUpdated={async ({ settings: nextSettings, user: nextUser }) => {
+                if (nextSettings) setSettings(nextSettings);
+                if (nextUser) setUser(nextUser);
+                await loadDashboard();
+              }}
+              onPasswordChanged={loadDashboard}
+              onAccountDeleted={() => {
+                clearAuthToken();
+                setIsAuthenticated(false);
+                setUser(null);
+                setPublicView('landing');
+                setAuthView('login');
+                refreshBootstrapStatus();
+              }}
+            />
+          )}
+        </main>
+      </div>
+    </div>
+  );
 }
-
-export default App

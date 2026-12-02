@@ -1,0 +1,62 @@
+let authToken = null;
+
+export function setAuthToken(token) {
+  authToken = token;
+}
+
+export function clearAuthToken() {
+  authToken = null;
+}
+
+async function request(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+
+  const response = await fetch(path, {
+    ...options,
+    headers,
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(data.error || 'Request failed');
+    err.status = response.status;
+    err.payload = data;
+    throw err;
+  }
+
+  return data;
+}
+
+export const member1Api = {
+  getBootstrapStatus: () => request('/api/auth/status'),
+  register: (body) =>
+    request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+  verifyEmail: (body) =>
+    request('/api/auth/verify-email', { method: 'POST', body: JSON.stringify(body) }),
+  resendOtp: (body) =>
+    request('/api/auth/resend-otp', { method: 'POST', body: JSON.stringify(body) }),
+  login: (body) =>
+    request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  forgotPassword: (body) =>
+    request('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify(body) }),
+  resetPassword: (body) =>
+    request('/api/auth/reset-password', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+  getDashboard: () => request('/api/dashboard'),
+  updateProfile: (body) =>
+    request('/api/profile', { method: 'PUT', body: JSON.stringify(body) }),
+  revokeSession: (sessionId) =>
+    request(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }),
+  updateSettings: (body) =>
+    request('/api/settings', { method: 'PUT', body: JSON.stringify(body) }),
+  changePassword: (body) =>
+    request('/api/settings/password', { method: 'PUT', body: JSON.stringify(body) }),
+  deleteAccount: () => request('/api/account', { method: 'DELETE' }),
+};
