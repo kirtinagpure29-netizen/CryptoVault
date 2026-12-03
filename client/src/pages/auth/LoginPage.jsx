@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail, UserPlus } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout.jsx';
 import { Button, Input } from '../../components/ui/index.js';
 import { member1Api } from '../../services/api.js';
@@ -69,19 +69,17 @@ export function LoginPage({
       }
     >
       {!hasUsers && (
-        <div className="mb-5 p-3.5 rounded-[12px] bg-[#11121F]/70 border border-[rgba(6,182,212,0.28)] flex items-center justify-between gap-3">
-          <p className="text-xs text-[#A1A1B8] leading-relaxed">
-            First time here? Register the Team Leader account to begin.
-          </p>
-          <Button
-            variant="secondary"
-            size="sm"
+        <p className="mb-4 text-xs text-[#06B6D4] leading-relaxed">
+          No workspace account registered yet.{' '}
+          <button
+            type="button"
             onClick={() => onNavigateAuth('register')}
-            icon={<UserPlus className="w-3.5 h-3.5 text-[#06B6D4]" />}
+            className="underline underline-offset-2 font-semibold hover:text-[#A855F7] transition-colors cursor-pointer"
           >
-            Register
-          </Button>
-        </div>
+            Create the first account
+          </button>{' '}
+          to initialize access.
+        </p>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -93,6 +91,7 @@ export function LoginPage({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}
+          className="h-11 bg-[#11121F]/80"
         />
 
         <div className="relative">
@@ -104,13 +103,13 @@ export function LoginPage({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             leftIcon={<Lock className="w-4 h-4" />}
-            className="pr-10"
+            className="h-11 bg-[#11121F]/80 pr-10"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-[31px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
+            className="absolute right-3 top-[33px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
           >
             {showPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -126,7 +125,7 @@ export function LoginPage({
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="w-4 h-4 rounded border-[rgba(168,85,247,0.35)] bg-[#1B1C2E] accent-[#A855F7] cursor-pointer"
+              className="w-4 h-4 rounded border-[rgba(168,85,247,0.35)] bg-[#11121F] accent-[#A855F7] cursor-pointer"
             />
             <span>Remember this device</span>
           </label>
@@ -154,7 +153,7 @@ export function LoginPage({
           iconRight={<ArrowRight className="w-4 h-4" />}
           className="w-full mt-2"
         >
-          Sign In
+          Sign In to Workspace
         </Button>
       </form>
     </AuthLayout>
