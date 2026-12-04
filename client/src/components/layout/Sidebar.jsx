@@ -6,9 +6,16 @@ import {
   Shield,
   LogOut,
   X,
+  Lock,
+  Unlock,
+  KeyRound,
+  ShieldCheck,
+  Database,
+  Activity,
+  History,
 } from 'lucide-react';
 
-export const NAV_ITEMS = [
+export const WORKSPACE_ITEMS = [
   {
     id: 'dashboard',
     label: 'Main Dashboard',
@@ -25,6 +32,46 @@ export const NAV_ITEMS = [
     icon: <Settings className="w-4 h-4" />,
   },
 ];
+
+export const SECURITY_ITEMS = [
+  {
+    id: 'encryption-status',
+    label: 'Encryption Status',
+    icon: <Lock className="w-4 h-4" />,
+  },
+  {
+    id: 'decryption',
+    label: 'File Decryption',
+    icon: <Unlock className="w-4 h-4" />,
+  },
+  {
+    id: 'passkey-verify',
+    label: 'Passkey Verify',
+    icon: <KeyRound className="w-4 h-4" />,
+  },
+  {
+    id: 'integrity-verify',
+    label: 'Integrity Check',
+    icon: <ShieldCheck className="w-4 h-4" />,
+  },
+  {
+    id: 'blockchain-history',
+    label: 'Blockchain History',
+    icon: <Database className="w-4 h-4" />,
+  },
+  {
+    id: 'security-logs',
+    label: 'Security Logs',
+    icon: <Activity className="w-4 h-4" />,
+  },
+  {
+    id: 'version-recovery',
+    label: 'Version Recovery',
+    icon: <History className="w-4 h-4" />,
+  },
+];
+
+export const NAV_ITEMS = [...WORKSPACE_ITEMS, ...SECURITY_ITEMS];
 
 export function Sidebar({
   activePage,
@@ -45,6 +92,37 @@ export function Sidebar({
     onNavigate(page);
     onCloseMobile();
   };
+
+  const renderNavSection = (title, items) => (
+    <div>
+      <p className="px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-[#767693]">
+        {title}
+      </p>
+      <ul className="space-y-1">
+        {items.map((item) => {
+          const isActive = activePage === item.id;
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => handleSelect(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${isActive
+                    ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
+                    : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
+                  }`}
+              >
+                <span className={isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'}>
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#1B1C2E] border-r border-[rgba(168,85,247,0.20)] w-[260px]">
@@ -75,41 +153,12 @@ export function Sidebar({
       </div>
 
       <nav
-        className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6"
+        className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5"
         aria-label="Workspace navigation"
       >
-        <div>
-          <p className="px-3 mb-2 text-xs font-medium text-[#767693]">
-            Workspace
-          </p>
-          <ul className="space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activePage === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelect(item.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
-                      isActive
-                        ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
-                        : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
-                    }`}
-                  >
-                    <span
-                      className={
-                        isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'
-                      }
-                    >
-                      {item.icon}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+        {renderNavSection('Workspace', WORKSPACE_ITEMS)}
+        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
+          {renderNavSection('Security & Blockchain', SECURITY_ITEMS)}
         </div>
       </nav>
 

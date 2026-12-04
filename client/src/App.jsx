@@ -10,6 +10,13 @@ import { MainDashboardPage } from './pages/dashboard/MainDashboardPage.jsx';
 import { ProfilePage } from './pages/dashboard/ProfilePage.jsx';
 import { SettingsPage } from './pages/dashboard/SettingsPage.jsx';
 import { clearAuthToken, member1Api, setAuthToken } from './services/api.js';
+import { EncryptionStatusPage } from './pages/member4/EncryptionStatusPage.jsx';
+import { DecryptionPage } from './pages/member4/DecryptionPage.jsx';
+import { PasskeyVerificationPage } from './pages/member4/PasskeyVerificationPage.jsx';
+import { IntegrityVerificationPage } from './pages/member4/IntegrityVerificationPage.jsx';
+import { BlockchainHistoryPage } from './pages/member4/BlockchainHistoryPage.jsx';
+import { SecurityLogsPage } from './pages/member4/SecurityLogsPage.jsx';
+import { VersionRecoveryPage } from './pages/member4/VersionRecoveryPage.jsx';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -223,6 +230,14 @@ export default function App() {
               }}
             />
           )}
+
+          {activePage === 'encryption-status' && <EncryptionStatusPage />}
+          {activePage === 'decryption' && <DecryptionPage />}
+          {activePage === 'passkey-verify' && <PasskeyVerificationPage />}
+          {activePage === 'integrity-verify' && <IntegrityVerificationPage />}
+          {activePage === 'blockchain-history' && <BlockchainHistoryPage />}
+          {activePage === 'security-logs' && <SecurityLogsPage />}
+          {activePage === 'version-recovery' && <VersionRecoveryPage />}
         </main>
       </div>
     </div>

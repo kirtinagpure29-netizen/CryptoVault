@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import { registerMember4Routes } from './member4.js';
 
 const PORT = 3000;
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 const usersByEmail = new Map();
 const usersById = new Map();
@@ -257,5 +258,5 @@ app.delete('/api/account', requireAuth, (req, res) => {
   usersById.delete(req.authUser.id);
   res.json({ message: 'Account deleted.' });
 });
-
+registerMember4Routes(app, requireAuth, recordActivity);
 app.listen(PORT, () => console.log(`CryptoVault server running on http://localhost:${PORT}`));
