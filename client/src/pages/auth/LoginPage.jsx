@@ -4,6 +4,8 @@ import { AuthLayout } from '../../components/layout/AuthLayout.jsx';
 import { Button, Input } from '../../components/ui/index.js';
 import { member1Api } from '../../services/api.js';
 
+const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+
 export function LoginPage({
   hasUsers,
   onNavigateAuth,
@@ -20,8 +22,9 @@ export function LoginPage({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
+    const cleanEmail = email.trim();
+    if (!EMAIL_REGEX.test(cleanEmail)) {
+      setError('Enter a valid email address (e.g., name@domain.com).');
       return;
     }
     if (!password) {
@@ -33,13 +36,13 @@ export function LoginPage({
     setIsSubmitting(true);
     try {
       const result = await member1Api.login({
-        email: email.trim(),
+        email: cleanEmail,
         password,
       });
       onLoginSuccess(result);
     } catch (err) {
       if (err.payload?.requiresVerification) {
-        onRequireVerification(err.payload.email, err.payload.previewOtp || '');
+        onRequireVerification(err.payload.email, '');
         return;
       }
       setError(err.message || 'Authentication failed.');

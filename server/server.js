@@ -1,7 +1,9 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import express from 'express';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
 import { registerMember4Routes } from './member4.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
@@ -11,6 +13,51 @@ dotenv.config();
 const PORT = process.env.PORT || 3000;
 const app = express();
 app.use(express.json({ limit: '15mb' }));
+
+const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
+const DISPOSABLE_DOMAINS = new Set([
+  'mailinator.com',
+  'tempmail.com',
+  '10minutemail.com',
+  'guerrillamail.com',
+  'yopmail.com',
+  'fakeinbox.com',
+  'trashmail.com',
+  'throwawaymail.com',
+]);
+
+async function isDeliverableEmail(email) {
+  if (!EMAIL_REGEX.test(email)) return false;
+  const domain = email.split('@')[1]?.toLowerCase();
+  if (!domain || DISPOSABLE_DOMAINS.has(domain)) return false;
+  try {
+    const mx = await dns.resolveMx(domain);
+    return Array.isArray(mx) && mx.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+const mailTransporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+  },
+});
+
+async function sendEmail({ to, subject, text, html }) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    throw new Error('Email service is not configured (SMTP_USER / SMTP_PASS missing in .env).');
+  }
+  await mailTransporter.sendMail({
+    from: `"CryptoVault Security" <${process.env.SMTP_USER}>`,
+    to,
+    subject,
+    text,
+    html,
+  });
+}
 
 const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
   salt,
@@ -73,14 +120,19 @@ const issueSession = async (user, req) => {
   return rawToken;
 };
 
-const issueOtp = async (email) => {
+const issueAndEmailOtp = async (email) => {
   const code = String(crypto.randomInt(100000, 1000000));
   await PendingOtp.findOneAndUpdate(
     { email },
     { email, codeHash: sha256Hex(code), expiresAt: Date.now() + 600000 },
     { upsert: true, new: true }
   );
-  return code;
+  await sendEmail({
+    to: email,
+    subject: 'CryptoVault Verification Code',
+    text: `Your CryptoVault verification code is: ${code}. It expires in 10 minutes.`,
+    html: `<div style="font-family:sans-serif;padding:16px"><h2>CryptoVault Email Verification</h2><p>Your 6-digit verification code is:</p><h1 style="letter-spacing:4px">${code}</h1><p>This code expires in 10 minutes.</p></div>`,
+  });
 };
 
 const requireAuth = async (req, res, next) => {
@@ -93,7 +145,7 @@ const requireAuth = async (req, res, next) => {
     req.authUser = user;
     req.authSession = session;
     next();
-  } catch (err) {
+  } catch {
     res.status(500).json({ error: 'Authentication check failed.' });
   }
 };
@@ -110,7 +162,9 @@ app.post('/api/auth/register', async (req, res) => {
   const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
   const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (cleanName.length < 2) return res.status(400).json({ error: 'Full name is required.' });
-  if (!cleanEmail.includes('@')) return res.status(400).json({ error: 'Valid email is required.' });
+  if (!(await isDeliverableEmail(cleanEmail))) {
+    return res.status(400).json({ error: 'Please enter a real, valid email address.' });
+  }
   if (typeof password !== 'string' || password.length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
@@ -142,9 +196,18 @@ app.post('/api/auth/register', async (req, res) => {
     },
   });
 
+  try {
+    await issueAndEmailOtp(cleanEmail);
+  } catch (err) {
+    await User.deleteOne({ id: newUser.id });
+    return res.status(500).json({ error: `Failed to send verification email: ${err.message}` });
+  }
+
   recordActivity(newUser.id, 'Account registered with PBKDF2-SHA256', 'Authentication', 'Success', req);
-  const previewOtp = await issueOtp(cleanEmail);
-  res.status(201).json({ email: cleanEmail, previewOtp });
+  res.status(201).json({
+    email: cleanEmail,
+    message: 'Verification code sent to your email address.',
+  });
 });
 
 app.post('/api/auth/verify-email', async (req, res) => {
@@ -173,23 +236,34 @@ app.post('/api/auth/resend-otp', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const user = await User.findOne({ email: cleanEmail });
   if (!user) return res.status(404).json({ error: 'Account not found.' });
-  const previewOtp = await issueOtp(cleanEmail);
-  res.json({ previewOtp });
+  try {
+    await issueAndEmailOtp(cleanEmail);
+    res.json({ message: 'A new verification code has been sent to your email.' });
+  } catch (err) {
+    res.status(500).json({ error: `Failed to send verification email: ${err.message}` });
+  }
 });
 
 app.post('/api/auth/login', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
   const user = await User.findOne({ email: cleanEmail });
   if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
   }
   if (!user.emailVerified) {
+    try {
+      await issueAndEmailOtp(cleanEmail);
+    } catch (err) {
+      return res.status(500).json({ error: `Failed to send verification email: ${err.message}` });
+    }
     return res.status(403).json({
-      error: 'Email verification required.',
+      error: 'Email verification required. Check your inbox for the 6-digit code.',
       requiresVerification: true,
       email: cleanEmail,
-      previewOtp: await issueOtp(cleanEmail),
     });
   }
   const token = await issueSession(user, req);
@@ -199,8 +273,10 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.post('/api/auth/forgot-password', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
   const user = await User.findOne({ email: cleanEmail });
-  let previewResetToken;
   if (user) {
     const raw = crypto.randomBytes(24).toString('hex');
     await ResetToken.create({
@@ -208,9 +284,14 @@ app.post('/api/auth/forgot-password', async (req, res) => {
       email: cleanEmail,
       expiresAt: Date.now() + 900000,
     });
-    previewResetToken = raw;
+    await sendEmail({
+      to: cleanEmail,
+      subject: 'CryptoVault Password Recovery Token',
+      text: `Your password reset token is: ${raw}. It expires in 15 minutes.`,
+      html: `<div style="font-family:sans-serif;padding:16px"><h2>Password Reset</h2><p>Your recovery token is:</p><p><code>${raw}</code></p><p>This token expires in 15 minutes.</p></div>`,
+    }).catch((err) => console.error('Reset email error:', err.message));
   }
-  res.json({ message: 'Recovery token issued.', previewResetToken });
+  res.json({ message: 'If that email is registered, a recovery token has been sent.' });
 });
 
 app.post('/api/auth/reset-password', async (req, res) => {
