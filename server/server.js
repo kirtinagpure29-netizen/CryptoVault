@@ -101,7 +101,7 @@ app.post('/api/auth/register', (req, res) => {
     fullName: cleanName,
     handle: cleanName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) || 'cryptouser',
     email: cleanEmail,
-    role: usersByEmail.size === 0 ? 'Team Leader' : 'Member',
+    role: usersByEmail.size === 0 ? 'Admin' : 'User',
     department: 'Authentication & Platform',
     bio: 'CryptoVault workspace member.',
     passwordSalt: salt, passwordHash: hash,
