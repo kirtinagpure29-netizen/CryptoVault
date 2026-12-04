@@ -16,12 +16,14 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
 
   const checks = useMemo(
     () => [
-      { label: 'At least 8 characters', passed: password.length >= 8 },
-      { label: 'Contains uppercase letter', passed: /[A-Z]/.test(password) },
-      { label: 'Contains number or symbol', passed: /[\d\W]/.test(password) },
+      { label: '8+ chars', passed: password.length >= 8 },
+      { label: 'Uppercase', passed: /[A-Z]/.test(password) },
+      { label: 'Number / symbol', passed: /[\d\W]/.test(password) },
     ],
     [password]
   );
+
+  const passedCount = checks.filter((c) => c.passed).length;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -67,8 +69,8 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
       activeTab="register"
       onNavigateAuth={onNavigateAuth}
       onBackHome={onBackHome}
-      title="Create your CryptoVault account"
-      subtitle="Credentials are hashed server-side using PBKDF2-SHA256 before verification."
+      title="Create your account"
+      subtitle="Your password is salted and hashed server-side using PBKDF2-SHA256."
       footer={
         <span>
           Already have an account?{' '}
@@ -91,6 +93,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           leftIcon={<User className="w-4 h-4" />}
+          className="h-11 bg-[#11121F]/80"
         />
 
         <Input
@@ -101,6 +104,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}
+          className="h-11 bg-[#11121F]/80"
         />
 
         <div className="relative">
@@ -112,13 +116,13 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             leftIcon={<Lock className="w-4 h-4" />}
-            className="pr-10"
+            className="h-11 bg-[#11121F]/80 pr-10"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-[31px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
+            className="absolute right-3 top-[33px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
           >
             {showPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -128,23 +132,45 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           </button>
         </div>
 
-        <ul className="space-y-1.5 pt-0.5">
-          {checks.map((item) => (
-            <li
-              key={item.label}
-              className={`flex items-center gap-2 text-xs transition-colors ${
-                item.passed ? 'text-[#06B6D4]' : 'text-[#A1A1B8]'
-              }`}
-            >
-              <Check
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  item.passed ? 'text-[#06B6D4]' : 'text-[#767693]'
+        {/* 3-Segment Neon Password Strength Meter */}
+        <div className="space-y-2 pt-0.5">
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((idx) => {
+              const filled = idx < passedCount;
+              const barColor =
+                passedCount === 3
+                  ? 'bg-[#06B6D4]'
+                  : passedCount === 2
+                  ? 'bg-[#A855F7]'
+                  : 'bg-[#D946EF]';
+              return (
+                <div
+                  key={idx}
+                  className={`h-1.5 rounded-full transition-colors duration-200 ${
+                    filled ? barColor : 'bg-[#11121F]'
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {checks.map((item) => (
+              <span
+                key={item.label}
+                className={`inline-flex items-center gap-1 text-[11px] transition-colors ${
+                  item.passed ? 'text-[#06B6D4]' : 'text-[#A1A1B8]'
                 }`}
-              />
-              <span>{item.label}</span>
-            </li>
-          ))}
-        </ul>
+              >
+                <Check
+                  className={`w-3 h-3 shrink-0 ${
+                    item.passed ? 'text-[#06B6D4]' : 'text-[#767693]'
+                  }`}
+                />
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
 
         <Input
           label="Confirm Password"
@@ -154,6 +180,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           leftIcon={<Lock className="w-4 h-4" />}
+          className="h-11 bg-[#11121F]/80"
         />
 
         <label className="flex items-start gap-2.5 text-xs text-[#A1A1B8] cursor-pointer select-none pt-1">
@@ -161,7 +188,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
             type="checkbox"
             checked={agreedTerms}
             onChange={(e) => setAgreedTerms(e.target.checked)}
-            className="w-4 h-4 mt-0.5 rounded border-[rgba(168,85,247,0.35)] bg-[#1B1C2E] accent-[#A855F7] cursor-pointer shrink-0"
+            className="w-4 h-4 mt-0.5 rounded border-[rgba(168,85,247,0.35)] bg-[#11121F] accent-[#A855F7] cursor-pointer shrink-0"
           />
           <span className="leading-relaxed">
             I agree to the CryptoVault zero-trust security policy and encrypted data terms.

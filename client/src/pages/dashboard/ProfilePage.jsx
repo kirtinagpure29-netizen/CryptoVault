@@ -114,7 +114,7 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cv-animate-in">
       <PageHeader
         kicker="Identity Management"
         title="User Profile"
@@ -162,7 +162,7 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
         <Card
           className="lg:col-span-2"
           title="Profile Details"
-          subtitle="Update your display name, workspace handle, and team bio via PUT /api/profile."
+          subtitle="Update your display name, workspace handle, and team bio."
         >
           <form onSubmit={handleSave} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

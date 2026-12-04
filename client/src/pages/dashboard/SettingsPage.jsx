@@ -10,6 +10,29 @@ import {
 } from '../../components/ui/index.js';
 import { member1Api } from '../../services/api.js';
 
+function ToggleSwitch({ checked, onToggle, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+        checked
+          ? 'bg-gradient-to-r from-[#A855F7] to-[#D946EF] border-transparent shadow-[0_0_14px_-2px_rgba(168,85,247,0.6)]'
+          : 'bg-[#11121F] border-[rgba(168,85,247,0.32)]'
+      }`}
+    >
+      <span
+        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-[#F3F4F6] transition-transform duration-200 mt-[3px] ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  );
+}
+
 export function SettingsPage({
   settings,
   onSettingsUpdated,
@@ -84,7 +107,7 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 cv-animate-in">
       <PageHeader
         kicker="Account Security & Preferences"
         title="Settings"
@@ -148,7 +171,7 @@ export function SettingsPage({
 
         <Card
           title="Security & Notifications"
-          subtitle="Control multi-factor verification and session timeout via PUT /api/settings."
+          subtitle="Control multi-factor verification and session timeout preferences."
           footer={
             <>
               <div className="text-xs text-[#06B6D4] flex items-center gap-1.5 min-h-[20px]">
@@ -179,17 +202,15 @@ export function SettingsPage({
                   Require a verification code on every new device login.
                 </p>
               </div>
-              <Button
-                variant={settings.twoFactorEnabled ? 'primary' : 'secondary'}
-                size="sm"
-                onClick={() =>
+              <ToggleSwitch
+                label="Toggle Two-Factor Authentication"
+                checked={settings.twoFactorEnabled}
+                onToggle={() =>
                   handleToggleSetting({
                     twoFactorEnabled: !settings.twoFactorEnabled,
                   })
                 }
-              >
-                {settings.twoFactorEnabled ? 'Enabled' : 'Disabled'}
-              </Button>
+              />
             </div>
 
             <div className="pt-4 border-t border-[rgba(168,85,247,0.14)] flex items-center justify-between gap-4">
@@ -201,15 +222,13 @@ export function SettingsPage({
                   Receive an email alert when a new IP address signs in.
                 </p>
               </div>
-              <Button
-                variant={settings.loginAlerts ? 'secondary' : 'ghost'}
-                size="sm"
-                onClick={() =>
+              <ToggleSwitch
+                label="Toggle Login Alert Emails"
+                checked={settings.loginAlerts}
+                onToggle={() =>
                   handleToggleSetting({ loginAlerts: !settings.loginAlerts })
                 }
-              >
-                {settings.loginAlerts ? 'On' : 'Off'}
-              </Button>
+              />
             </div>
 
             <div className="pt-4 border-t border-[rgba(168,85,247,0.14)] flex items-center justify-between gap-4">
@@ -221,17 +240,15 @@ export function SettingsPage({
                   Summary of account sign-ins and active session hygiene.
                 </p>
               </div>
-              <Button
-                variant={settings.weeklySecurityDigest ? 'secondary' : 'ghost'}
-                size="sm"
-                onClick={() =>
+              <ToggleSwitch
+                label="Toggle Weekly Security Digest"
+                checked={settings.weeklySecurityDigest}
+                onToggle={() =>
                   handleToggleSetting({
                     weeklySecurityDigest: !settings.weeklySecurityDigest,
                   })
                 }
-              >
-                {settings.weeklySecurityDigest ? 'On' : 'Off'}
-              </Button>
+              />
             </div>
 
             <div className="pt-4 border-t border-[rgba(168,85,247,0.14)]">
