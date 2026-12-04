@@ -6,6 +6,10 @@ import {
   Shield,
   LogOut,
   X,
+  UploadCloud,
+  FolderOpen,
+  ListChecks,
+  CheckSquare,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -23,6 +27,30 @@ export const NAV_ITEMS = [
     id: 'settings',
     label: 'Settings',
     icon: <Settings className="w-4 h-4" />,
+  },
+];
+
+export const FILE_NAV_ITEMS = [
+  {
+    id: 'upload',
+    label: 'File Upload',
+    icon: <UploadCloud className="w-4 h-4" />,
+  },
+  {
+    id: 'select-manual',
+    label: 'Select Manually',
+    icon: <ListChecks className="w-4 h-4" />,
+  },
+  {
+    id: 'select-all',
+    label: 'Select All Files',
+    icon: <CheckSquare className="w-4 h-4" />,
+  },
+  {
+    id: 'files',
+    label: 'My Files',
+    icon: <FolderOpen className="w-4 h-4" />,
+    matchPages: ['files', 'file-details', 'file-preview', 'download-confirm', 'delete-confirm'],
   },
 ];
 
@@ -45,6 +73,38 @@ export function Sidebar({
     onNavigate(page);
     onCloseMobile();
   };
+
+  const renderNavSection = (title, items) => (
+    <div>
+      <p className="px-3 mb-2 text-xs font-medium text-[#767693]">{title}</p>
+      <ul className="space-y-1">
+        {items.map((item) => {
+          const isActive = item.matchPages
+            ? item.matchPages.includes(activePage)
+            : activePage === item.id;
+          return (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => handleSelect(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                  isActive
+                    ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
+                    : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
+                }`}
+              >
+                <span className={isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'}>
+                  {item.icon}
+                </span>
+                <span className="truncate">{item.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#1B1C2E] border-r border-[rgba(168,85,247,0.20)] w-[260px]">
@@ -74,43 +134,9 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav
-        className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6"
-        aria-label="Workspace navigation"
-      >
-        <div>
-          <p className="px-3 mb-2 text-xs font-medium text-[#767693]">
-            Workspace
-          </p>
-          <ul className="space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const isActive = activePage === item.id;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelect(item.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
-                      isActive
-                        ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
-                        : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
-                    }`}
-                  >
-                    <span
-                      className={
-                        isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'
-                      }
-                    >
-                      {item.icon}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+      <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6" aria-label="Workspace navigation">
+        {renderNavSection('Workspace', NAV_ITEMS)}
+        {renderNavSection('File Management', FILE_NAV_ITEMS)}
       </nav>
 
       <div className="p-4 border-t border-[rgba(168,85,247,0.18)] bg-[#11121F]/40 space-y-3">
@@ -123,9 +149,7 @@ export function Sidebar({
             {initials}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-[#F3F4F6] truncate">
-              {user.fullName}
-            </p>
+            <p className="text-sm font-medium text-[#F3F4F6] truncate">{user.fullName}</p>
             <p className="text-xs text-[#A1A1B8] truncate">{user.role}</p>
           </div>
         </button>

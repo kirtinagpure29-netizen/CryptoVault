@@ -1,0 +1,58 @@
+.fm-download-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+.fm-download-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  font-size: 0.88rem;
+  border-bottom: 1px solid rgba(168, 85, 247, 0.12);
+}
+
+.fm-download-row:last-child {
+  border-bottom: none;
+}
+
+.fm-download-label {
+  color: var(--text-secondary);
+}
+
+.fm-download-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.fm-download-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  font-size: 0.84rem;
+}
+
+.fm-download-step.done {
+  border-color: rgba(6, 182, 212, 0.45);
+}
+
+.fm-download-step.running {
+  border-color: var(--border-active);
+  box-shadow: var(--glow-purple);
+}
+
+@media (max-width: 960px) {
+  .fm-download-grid {
+    grid-template-columns: 1fr;
+  }
+}

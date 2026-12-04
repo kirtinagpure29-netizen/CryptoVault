@@ -5,3 +5,6 @@ export { LoadingState } from './LoadingState.jsx';
 export { Modal } from './Modal.jsx';
 export { PageHeader } from './PageHeader.jsx';
 export { Table } from './Table.jsx';
+export { AppLayout } from './fmUi.jsx';
+export { Badge } from './fmUi.jsx';
+export { Loader } from './fmUi.jsx';
