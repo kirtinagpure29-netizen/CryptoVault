@@ -13,6 +13,10 @@ import {
   Database,
   Activity,
   History,
+  UploadCloud,
+  FolderOpen,
+  ListChecks,
+  CheckSquare,
 } from 'lucide-react';
 
 export const WORKSPACE_ITEMS = [
@@ -30,6 +34,30 @@ export const WORKSPACE_ITEMS = [
     id: 'settings',
     label: 'Settings',
     icon: <Settings className="w-4 h-4" />,
+  },
+];
+
+export const FILE_NAV_ITEMS = [
+  {
+    id: 'upload',
+    label: 'File Upload',
+    icon: <UploadCloud className="w-4 h-4" />,
+  },
+  {
+    id: 'select-manual',
+    label: 'Select Manually',
+    icon: <ListChecks className="w-4 h-4" />,
+  },
+  {
+    id: 'select-all',
+    label: 'Select All Files',
+    icon: <CheckSquare className="w-4 h-4" />,
+  },
+  {
+    id: 'files',
+    label: 'My Files',
+    icon: <FolderOpen className="w-4 h-4" />,
+    matchPages: ['files', 'file-details', 'file-preview', 'download-confirm', 'delete-confirm'],
   },
 ];
 
@@ -71,7 +99,7 @@ export const SECURITY_ITEMS = [
   },
 ];
 
-export const NAV_ITEMS = [...WORKSPACE_ITEMS, ...SECURITY_ITEMS];
+export const NAV_ITEMS = [...WORKSPACE_ITEMS, ...FILE_NAV_ITEMS, ...SECURITY_ITEMS];
 
 export function Sidebar({
   activePage,
@@ -100,17 +128,20 @@ export function Sidebar({
       </p>
       <ul className="space-y-1">
         {items.map((item) => {
-          const isActive = activePage === item.id;
+          const isActive = item.matchPages
+            ? item.matchPages.includes(activePage)
+            : activePage === item.id;
           return (
             <li key={item.id}>
               <button
                 type="button"
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${isActive
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                  isActive
                     ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
                     : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
-                  }`}
+                }`}
               >
                 <span className={isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'}>
                   {item.icon}
@@ -158,6 +189,9 @@ export function Sidebar({
       >
         {renderNavSection('Workspace', WORKSPACE_ITEMS)}
         <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
+          {renderNavSection('File Management', FILE_NAV_ITEMS)}
+        </div>
+        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
           {renderNavSection('Security & Blockchain', SECURITY_ITEMS)}
         </div>
       </nav>
@@ -172,9 +206,7 @@ export function Sidebar({
             {initials}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-[#F3F4F6] truncate">
-              {user.fullName}
-            </p>
+            <p className="text-sm font-medium text-[#F3F4F6] truncate">{user.fullName}</p>
             <p className="text-xs text-[#A1A1B8] truncate">{user.role}</p>
           </div>
         </button>

@@ -9,8 +9,9 @@ export function clearAuthToken() {
 }
 
 async function request(path, options = {}) {
+  const isFormData = options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {}),
   };
 
@@ -60,6 +61,7 @@ export const member1Api = {
     request('/api/settings/password', { method: 'PUT', body: JSON.stringify(body) }),
   deleteAccount: () => request('/api/account', { method: 'DELETE' }),
 };
+
 export const member4Api = {
   getEncryptionStatus: () => request('/api/member4/encryption-status'),
   encryptFile: (body) =>
@@ -75,4 +77,42 @@ export const member4Api = {
   getVersions: () => request('/api/member4/versions'),
   restoreVersion: (versionId) =>
     request(`/api/member4/versions/restore/${encodeURIComponent(versionId)}`, { method: 'POST' }),
+};
+
+export const fileApi = {
+  listFiles: () => request('/api/files'),
+  updateBulkRecovery: (updates) =>
+    request('/api/files/bulk-recovery', {
+      method: 'PATCH',
+      body: JSON.stringify({ updates }),
+    }),
+
+  uploadFile: (file, { recoveryEnabled = false, fragments = 1 } = {}) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('recoveryEnabled', String(recoveryEnabled));
+    formData.append('fragments', String(fragments));
+    return request('/api/files/upload', { method: 'POST', body: formData });
+  },
+
+  verifyAirp: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}/airp`, { method: 'PATCH' }),
+
+  deleteFile: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}`, { method: 'DELETE' }),
+
+  downloadFile: async (mongoId, fileName) => {
+    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    const res = await fetch(`/api/files/${encodeURIComponent(mongoId)}/download`, { headers });
+    if (!res.ok) throw new Error('Download failed');
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'cryptovault-file';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

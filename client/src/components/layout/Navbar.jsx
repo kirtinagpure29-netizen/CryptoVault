@@ -1,7 +1,14 @@
 import React from 'react';
 import { Menu, Search, UserCircle } from 'lucide-react';
 import { Button } from '../ui/Button.jsx';
-import { NAV_ITEMS } from './Sidebar.jsx';
+import { NAV_ITEMS, FILE_NAV_ITEMS } from './Sidebar.jsx';
+
+const EXTRA_TITLES = {
+  'file-details': 'File Details',
+  'file-preview': 'File Preview',
+  'download-confirm': 'Download Confirmation',
+  'delete-confirm': 'Delete Confirmation',
+};
 
 export function Navbar({
   activePage,
@@ -11,7 +18,11 @@ export function Navbar({
   onOpenMobileMenu,
   onNavigate,
 }) {
-  const currentItem = NAV_ITEMS.find((item) => item.id === activePage);
+  const currentItem = [...NAV_ITEMS, ...FILE_NAV_ITEMS].find(
+    (item) => item.id === activePage
+  );
+  const pageTitle =
+    currentItem?.label || EXTRA_TITLES[activePage] || 'Main Dashboard';
 
   return (
     <header className="h-[68px] sticky top-0 z-20 glass-surface border-b border-[rgba(168,85,247,0.20)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
@@ -33,7 +44,7 @@ export function Navbar({
             /
           </span>
           <span className="font-semibold text-[#F3F4F6] truncate">
-            {currentItem?.label || 'Main Dashboard'}
+            {pageTitle}
           </span>
         </div>
       </div>

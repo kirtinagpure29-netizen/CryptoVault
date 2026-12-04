@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
 import express from 'express';
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import fileRoutes from './routes/fileRoutes.js';
 import { registerMember4Routes } from './member4.js';
 
-const PORT = 3000;
+dotenv.config();
+
+const PORT = process.env.PORT || 3000;
 const app = express();
 app.use(express.json({ limit: '15mb' }));
 
@@ -82,6 +87,7 @@ const requireAuth = (req, res, next) => {
   next();
 };
 
+app.use('/api/files', requireAuth, fileRoutes);
 app.get('/api/auth/status', (_req, res) => res.json({ hasUsers: usersByEmail.size > 0 }));
 
 app.post('/api/auth/register', (req, res) => {
@@ -258,5 +264,25 @@ app.delete('/api/account', requireAuth, (req, res) => {
   usersById.delete(req.authUser.id);
   res.json({ message: 'Account deleted.' });
 });
+
 registerMember4Routes(app, requireAuth, recordActivity);
-app.listen(PORT, () => console.log(`CryptoVault server running on http://localhost:${PORT}`));
+
+const startServer = async () => {
+  try {
+    if (!process.env.MONGODB_URI) {
+      throw new Error('MONGODB_URI is missing from .env');
+    }
+
+    await mongoose.connect(process.env.MONGODB_URI);
+    console.log('MongoDB connected successfully!');
+
+    app.listen(PORT, () => {
+      console.log(`CryptoVault server running on http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error('Server startup failed:', error.message);
+    process.exit(1);
+  }
+};
+
+startServer();
