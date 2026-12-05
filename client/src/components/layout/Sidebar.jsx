@@ -17,6 +17,13 @@ import {
   FolderOpen,
   ListChecks,
   CheckSquare,
+  Share2,
+  Mail,
+  UserCheck,
+  Send,
+  Inbox,
+  Clock,
+  Ban,
 } from 'lucide-react';
 
 export const WORKSPACE_ITEMS = [
@@ -61,6 +68,44 @@ export const FILE_NAV_ITEMS = [
   },
 ];
 
+export const SHARING_ITEMS = [
+  {
+    id: 'share-file',
+    label: 'Share File',
+    icon: <Share2 className="w-4 h-4" />,
+  },
+  {
+    id: 'share-with-email',
+    label: 'Share with Email',
+    icon: <Mail className="w-4 h-4" />,
+  },
+  {
+    id: 'access-permissions',
+    label: 'Access Permissions',
+    icon: <UserCheck className="w-4 h-4" />,
+  },
+  {
+    id: 'shared-by-me',
+    label: 'Shared By Me',
+    icon: <Send className="w-4 h-4" />,
+  },
+  {
+    id: 'shared-with-me',
+    label: 'Shared With Me',
+    icon: <Inbox className="w-4 h-4" />,
+  },
+  {
+    id: 'access-history',
+    label: 'Access History',
+    icon: <Clock className="w-4 h-4" />,
+  },
+  {
+    id: 'revoke-access',
+    label: 'Revoke Access',
+    icon: <Ban className="w-4 h-4" />,
+  },
+];
+
 export const SECURITY_ITEMS = [
   {
     id: 'encryption-status',
@@ -99,7 +144,12 @@ export const SECURITY_ITEMS = [
   },
 ];
 
-export const NAV_ITEMS = [...WORKSPACE_ITEMS, ...FILE_NAV_ITEMS, ...SECURITY_ITEMS];
+export const NAV_ITEMS = [
+  ...WORKSPACE_ITEMS,
+  ...FILE_NAV_ITEMS,
+  ...SHARING_ITEMS,
+  ...SECURITY_ITEMS,
+];
 
 export function Sidebar({
   activePage,
@@ -190,6 +240,9 @@ export function Sidebar({
         {renderNavSection('Workspace', WORKSPACE_ITEMS)}
         <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
           {renderNavSection('File Management', FILE_NAV_ITEMS)}
+        </div>
+        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
+          {renderNavSection('Secure File Sharing', SHARING_ITEMS)}
         </div>
         <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
           {renderNavSection('Security & Blockchain', SECURITY_ITEMS)}

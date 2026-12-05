@@ -30,6 +30,15 @@ import FilePreviewPage from './pages/file-management/FilePreviewPage.jsx';
 import DownloadConfirmationPage from './pages/file-management/DownloadConfirmationPage.jsx';
 import DeleteConfirmationPage from './pages/file-management/DeleteConfirmationPage.jsx';
 
+// Member 3 Secure File Sharing Module
+import { ShareFilePage } from './pages/sharing/ShareFilePage';
+import { ShareWithEmailPage } from './pages/sharing/ShareWithEmailPage';
+import { AccessPermissionsPage } from './pages/sharing/AccessPermissionsPage';
+import { SharedByMePage } from './pages/sharing/SharedByMePage';
+import { SharedWithMePage } from './pages/sharing/SharedWithMePage';
+import { AccessHistoryPage } from './pages/sharing/AccessHistoryPage';
+import { RevokeAccessPage } from './pages/sharing/RevokeAccessPage';
+
 export default function App() {
   const handleBulkRecoveryUpdate = async (updates) => {
     const valid = updates.filter((u) => u.mongoId);
@@ -372,6 +381,15 @@ export default function App() {
               onDeleteFile={handleDeleteFile}
             />
           )}
+
+          {/* Member 3 Secure File Sharing Module */}
+          {activePage === 'share-file' && <ShareFilePage isRefreshing={false} />}
+          {activePage === 'share-with-email' && <ShareWithEmailPage isRefreshing={false} />}
+          {activePage === 'access-permissions' && <AccessPermissionsPage isRefreshing={false} />}
+          {activePage === 'shared-by-me' && <SharedByMePage isRefreshing={false} />}
+          {activePage === 'shared-with-me' && <SharedWithMePage isRefreshing={false} />}
+          {activePage === 'access-history' && <AccessHistoryPage isRefreshing={false} />}
+          {activePage === 'revoke-access' && <RevokeAccessPage isRefreshing={false} />}
         </main>
       </div>
     </div>
