@@ -3,15 +3,14 @@ import express from 'express';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import fileRoutes from './routes/fileRoutes.js';
-import User from './models/User.js';
-import Session from './models/Session.js';
-import Activity from './models/Activity.js';
+import { registerMember4Routes } from './member4.js';
+import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
 
 dotenv.config();
 
 const PORT = process.env.PORT || 3000;
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
   salt,
@@ -43,21 +42,20 @@ const sanitizeUser = (u) => ({
   bio: u.bio,
   emailVerified: u.emailVerified,
   twoFactorEnabled: u.twoFactorEnabled,
-  createdAt: u.createdAt ? new Date(u.createdAt).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+  createdAt: u.createdAt,
 });
 
-const recordActivity = async (user, event, category, outcome, req) => {
-  await Activity.create({
+const recordActivity = (userId, event, category, outcome, req) => {
+  Activity.create({
     id: `act-${crypto.randomUUID().slice(0, 8)}`,
-    userId: user.id,
-    userEmail: user.email,
+    userId,
     event,
     category,
     outcome,
-    ipAddress: req.socket.remoteAddress || '127.0.0.1',
+    ipAddress: req?.socket?.remoteAddress || '127.0.0.1',
     location: 'Verified Endpoint',
     timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
-  });
+  }).catch((err) => console.error('Activity log error:', err.message));
 };
 
 const issueSession = async (user, req) => {
@@ -67,7 +65,6 @@ const issueSession = async (user, req) => {
     id: `sess-${crypto.randomUUID().slice(0, 8)}`,
     tokenHash,
     userId: user.id,
-    userEmail: user.email,
     device: 'Browser Session',
     location: 'Localhost',
     ipAddress: req.socket.remoteAddress || '127.0.0.1',
@@ -76,11 +73,13 @@ const issueSession = async (user, req) => {
   return rawToken;
 };
 
-const issueOtpForUser = async (user) => {
+const issueOtp = async (email) => {
   const code = String(crypto.randomInt(100000, 1000000));
-  user.otpCodeHash = sha256Hex(code);
-  user.otpExpiresAt = Date.now() + 600000;
-  await user.save();
+  await PendingOtp.findOneAndUpdate(
+    { email },
+    { email, codeHash: sha256Hex(code), expiresAt: Date.now() + 600000 },
+    { upsert: true, new: true }
+  );
   return code;
 };
 
@@ -88,17 +87,14 @@ const requireAuth = async (req, res, next) => {
   try {
     const header = req.headers.authorization || '';
     const rawToken = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-    if (!rawToken) return res.status(401).json({ error: 'Authentication required.' });
-
-    const session = await Session.findOne({ tokenHash: sha256Hex(rawToken) });
+    const session = rawToken ? await Session.findOne({ tokenHash: sha256Hex(rawToken) }) : null;
     const user = session ? await User.findOne({ id: session.userId }) : null;
     if (!session || !user) return res.status(401).json({ error: 'Authentication required.' });
-
     req.authUser = user;
     req.authSession = session;
     next();
-  } catch {
-    res.status(401).json({ error: 'Authentication required.' });
+  } catch (err) {
+    res.status(500).json({ error: 'Authentication check failed.' });
   }
 };
 
@@ -110,109 +106,95 @@ app.get('/api/auth/status', async (_req, res) => {
 });
 
 app.post('/api/auth/register', async (req, res) => {
-  try {
-    const { fullName, email, password } = req.body || {};
-    const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
-    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    if (cleanName.length < 2) return res.status(400).json({ error: 'Full name is required.' });
-    if (!cleanEmail.includes('@')) return res.status(400).json({ error: 'Valid email is required.' });
-    if (typeof password !== 'string' || password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-    }
-
-    const existing = await User.findOne({ email: cleanEmail });
-    if (existing) return res.status(409).json({ error: 'Email already registered.' });
-
-    const totalUsers = await User.countDocuments();
-    const { salt, hash } = hashPassword(password);
-
-    const newUser = await User.create({
-      id: `usr-${crypto.randomUUID().slice(0, 8)}`,
-      fullName: cleanName,
-      handle: cleanName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) || 'cryptouser',
-      email: cleanEmail,
-      role: totalUsers === 0 ? 'Team Leader' : 'Member',
-      department: 'Authentication & Platform',
-      bio: 'CryptoVault workspace member.',
-      passwordSalt: salt,
-      passwordHash: hash,
-      emailVerified: false,
-      twoFactorEnabled: true,
-      settings: {
-        twoFactorEnabled: true,
-        loginAlerts: true,
-        weeklySecurityDigest: true,
-        sessionTimeoutMinutes: '30',
-      },
-    });
-
-    const previewOtp = await issueOtpForUser(newUser);
-    await recordActivity(newUser, 'Account registered with PBKDF2-SHA256', 'Authentication', 'Success', req);
-    res.status(201).json({ email: cleanEmail, previewOtp });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Registration failed.' });
+  const { fullName, email, password } = req.body || {};
+  const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (cleanName.length < 2) return res.status(400).json({ error: 'Full name is required.' });
+  if (!cleanEmail.includes('@')) return res.status(400).json({ error: 'Valid email is required.' });
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
+
+  const existing = await User.findOne({ email: cleanEmail });
+  if (existing) return res.status(409).json({ error: 'Email already registered.' });
+
+  const isFirstUser = (await User.countDocuments()) === 0;
+  const { salt, hash } = hashPassword(password);
+
+  const newUser = await User.create({
+    id: `usr-${crypto.randomUUID().slice(0, 8)}`,
+    fullName: cleanName,
+    handle: cleanName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) || 'cryptouser',
+    email: cleanEmail,
+    role: isFirstUser ? 'Admin' : 'User',
+    department: 'Authentication & Platform',
+    bio: 'CryptoVault workspace member.',
+    passwordSalt: salt,
+    passwordHash: hash,
+    emailVerified: false,
+    twoFactorEnabled: true,
+    createdAt: new Date().toISOString().slice(0, 10),
+    settings: {
+      twoFactorEnabled: true,
+      loginAlerts: true,
+      weeklySecurityDigest: true,
+      sessionTimeoutMinutes: '30',
+    },
+  });
+
+  recordActivity(newUser.id, 'Account registered with PBKDF2-SHA256', 'Authentication', 'Success', req);
+  const previewOtp = await issueOtp(cleanEmail);
+  res.status(201).json({ email: cleanEmail, previewOtp });
 });
 
 app.post('/api/auth/verify-email', async (req, res) => {
-  try {
-    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-    const code = String(req.body?.code || '').trim();
-    const user = await User.findOne({ email: cleanEmail });
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+  const user = await User.findOne({ email: cleanEmail });
+  const pending = await PendingOtp.findOne({ email: cleanEmail });
 
-    if (!user || !user.otpCodeHash || !user.otpExpiresAt || Date.now() > user.otpExpiresAt) {
-      return res.status(400).json({ error: 'Verification code expired or invalid.' });
-    }
-    if (!/^\d{6}$/.test(code) || !safeEqualHex(sha256Hex(code), user.otpCodeHash)) {
-      return res.status(400).json({ error: 'Invalid 6-digit verification code.' });
-    }
-
-    user.otpCodeHash = null;
-    user.otpExpiresAt = null;
-    user.emailVerified = true;
-    await user.save();
-
-    const token = await issueSession(user, req);
-    await recordActivity(user, 'Email verified via OTP', 'Authentication', 'Success', req);
-    res.json({ token, user: sanitizeUser(user) });
-  } catch {
-    res.status(500).json({ error: 'Verification failed.' });
+  if (!user || !pending || Date.now() > pending.expiresAt) {
+    return res.status(400).json({ error: 'Verification code expired or invalid.' });
   }
+  if (!/^\d{6}$/.test(code) || !safeEqualHex(sha256Hex(code), pending.codeHash)) {
+    return res.status(400).json({ error: 'Invalid 6-digit verification code.' });
+  }
+
+  await PendingOtp.deleteOne({ email: cleanEmail });
+  user.emailVerified = true;
+  await user.save();
+
+  const token = await issueSession(user, req);
+  recordActivity(user.id, 'Email verified via OTP', 'Authentication', 'Success', req);
+  res.json({ token, user: sanitizeUser(user) });
 });
 
 app.post('/api/auth/resend-otp', async (req, res) => {
   const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
   const user = await User.findOne({ email: cleanEmail });
   if (!user) return res.status(404).json({ error: 'Account not found.' });
-  const previewOtp = await issueOtpForUser(user);
+  const previewOtp = await issueOtp(cleanEmail);
   res.json({ previewOtp });
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  try {
-    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-    const password = String(req.body?.password || '');
-    const user = await User.findOne({ email: cleanEmail });
-
-    if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
-      return res.status(401).json({ error: 'Invalid email or password.' });
-    }
-    if (!user.emailVerified) {
-      const previewOtp = await issueOtpForUser(user);
-      return res.status(403).json({
-        error: 'Email verification required.',
-        requiresVerification: true,
-        email: cleanEmail,
-        previewOtp,
-      });
-    }
-
-    const token = await issueSession(user, req);
-    await recordActivity(user, 'Signed in to CryptoVault', 'Authentication', 'Success', req);
-    res.json({ token, user: sanitizeUser(user) });
-  } catch {
-    res.status(500).json({ error: 'Login failed.' });
+  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const password = String(req.body?.password || '');
+  const user = await User.findOne({ email: cleanEmail });
+  if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
   }
+  if (!user.emailVerified) {
+    return res.status(403).json({
+      error: 'Email verification required.',
+      requiresVerification: true,
+      email: cleanEmail,
+      previewOtp: await issueOtp(cleanEmail),
+    });
+  }
+  const token = await issueSession(user, req);
+  recordActivity(user.id, 'Signed in to CryptoVault', 'Authentication', 'Success', req);
+  res.json({ token, user: sanitizeUser(user) });
 });
 
 app.post('/api/auth/forgot-password', async (req, res) => {
@@ -221,9 +203,11 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   let previewResetToken;
   if (user) {
     const raw = crypto.randomBytes(24).toString('hex');
-    user.resetTokenHash = sha256Hex(raw);
-    user.resetTokenExpiresAt = Date.now() + 900000;
-    await user.save();
+    await ResetToken.create({
+      tokenHash: sha256Hex(raw),
+      email: cleanEmail,
+      expiresAt: Date.now() + 900000,
+    });
     previewResetToken = raw;
   }
   res.json({ message: 'Recovery token issued.', previewResetToken });
@@ -231,27 +215,23 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
 app.post('/api/auth/reset-password', async (req, res) => {
   const { token, newPassword } = req.body || {};
-  const cleanToken = String(token || '').trim();
-  const user = cleanToken
-    ? await User.findOne({
-        resetTokenHash: sha256Hex(cleanToken),
-        resetTokenExpiresAt: { $gt: Date.now() },
-      })
-    : null;
-
-  if (!user) return res.status(400).json({ error: 'Invalid or expired token.' });
-  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+  const tokenHash = token ? sha256Hex(String(token).trim()) : '';
+  const record = tokenHash ? await ResetToken.findOne({ tokenHash }) : null;
+  if (!record || Date.now() > record.expiresAt) {
+    return res.status(400).json({ error: 'Invalid or expired token.' });
+  }
+  const user = await User.findOne({ email: record.email });
+  if (!user || typeof newPassword !== 'string' || newPassword.length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
 
   const { salt, hash } = hashPassword(newPassword);
   user.passwordSalt = salt;
   user.passwordHash = hash;
-  user.resetTokenHash = null;
-  user.resetTokenExpiresAt = null;
   await user.save();
+  await ResetToken.deleteOne({ tokenHash });
 
-  await recordActivity(user, 'Completed password reset', 'Security', 'Success', req);
+  recordActivity(user.id, 'Completed password reset', 'Security', 'Success', req);
   res.json({ message: 'Password updated.' });
 });
 
@@ -262,13 +242,18 @@ app.post('/api/auth/logout', requireAuth, async (req, res) => {
 
 app.get('/api/dashboard', requireAuth, async (req, res) => {
   const user = req.authUser;
-  const sessionsRaw = await Session.find({ userId: user.id }).sort({ createdAt: -1 }).lean();
-  const sessions = sessionsRaw.map((s) => ({
-    ...s,
+  const rawSessions = await Session.find({ userId: user.id }).lean();
+  const sessions = rawSessions.map((s) => ({
+    id: s.id,
+    userId: s.userId,
+    device: s.device,
+    location: s.location,
+    ipAddress: s.ipAddress,
+    lastActive: s.lastActive,
     current: s.id === req.authSession.id,
   }));
   const activities = await Activity.find({ userId: user.id })
-    .sort({ createdAt: -1 })
+    .sort({ _id: -1 })
     .limit(25)
     .lean();
 
@@ -289,7 +274,7 @@ app.put('/api/profile', requireAuth, async (req, res) => {
   if (typeof bio === 'string') user.bio = bio.trim();
   await user.save();
 
-  await recordActivity(user, 'Updated user profile', 'Profile', 'Success', req);
+  recordActivity(user.id, 'Updated user profile', 'Profile', 'Success', req);
   res.json({ user: sanitizeUser(user) });
 });
 
@@ -312,7 +297,6 @@ app.put('/api/settings', requireAuth, async (req, res) => {
   if (typeof loginAlerts === 'boolean') user.settings.loginAlerts = loginAlerts;
   if (typeof weeklySecurityDigest === 'boolean') user.settings.weeklySecurityDigest = weeklySecurityDigest;
   if (typeof sessionTimeoutMinutes === 'string') user.settings.sessionTimeoutMinutes = sessionTimeoutMinutes;
-  user.markModified('settings');
   await user.save();
 
   res.json({ settings: user.settings, user: sanitizeUser(user) });
@@ -332,16 +316,21 @@ app.put('/api/settings/password', requireAuth, async (req, res) => {
   user.passwordHash = hash;
   await user.save();
 
-  await recordActivity(user, 'Changed account password', 'Security', 'Success', req);
+  recordActivity(user.id, 'Changed account password', 'Security', 'Success', req);
   res.json({ message: 'Password updated.' });
 });
 
 app.delete('/api/account', requireAuth, async (req, res) => {
-  await User.deleteOne({ id: req.authUser.id });
-  await Session.deleteMany({ userId: req.authUser.id });
-  await Activity.deleteMany({ userId: req.authUser.id });
+  const userId = req.authUser.id;
+  await Promise.all([
+    User.deleteOne({ id: userId }),
+    Session.deleteMany({ userId }),
+    Activity.deleteMany({ userId }),
+  ]);
   res.json({ message: 'Account deleted.' });
 });
+
+registerMember4Routes(app, requireAuth, recordActivity);
 
 const startServer = async () => {
   try {

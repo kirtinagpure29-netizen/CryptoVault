@@ -62,6 +62,23 @@ export const member1Api = {
   deleteAccount: () => request('/api/account', { method: 'DELETE' }),
 };
 
+export const member4Api = {
+  getEncryptionStatus: () => request('/api/member4/encryption-status'),
+  encryptFile: (body) =>
+    request('/api/member4/encrypt', { method: 'POST', body: JSON.stringify(body) }),
+  verifyPasskey: (body) =>
+    request('/api/member4/verify-passkey', { method: 'POST', body: JSON.stringify(body) }),
+  decryptFile: (body) =>
+    request('/api/member4/decrypt', { method: 'POST', body: JSON.stringify(body) }),
+  verifyIntegrity: (body) =>
+    request('/api/member4/verify-integrity', { method: 'POST', body: JSON.stringify(body) }),
+  getBlockchainHistory: () => request('/api/member4/blockchain-history'),
+  getSecurityLogs: () => request('/api/member4/logs'),
+  getVersions: () => request('/api/member4/versions'),
+  restoreVersion: (versionId) =>
+    request(`/api/member4/versions/restore/${encodeURIComponent(versionId)}`, { method: 'POST' }),
+};
+
 export const fileApi = {
   listFiles: () => request('/api/files'),
   updateBulkRecovery: (updates) =>
@@ -76,8 +93,6 @@ export const fileApi = {
     formData.append('recoveryEnabled', String(recoveryEnabled));
     formData.append('fragments', String(fragments));
     return request('/api/files/upload', { method: 'POST', body: formData });
-
-    
   },
 
   verifyAirp: (mongoId) =>

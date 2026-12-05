@@ -9,8 +9,18 @@ import { EmailVerificationPage } from './pages/auth/EmailVerificationPage.jsx';
 import { MainDashboardPage } from './pages/dashboard/MainDashboardPage.jsx';
 import { ProfilePage } from './pages/dashboard/ProfilePage.jsx';
 import { SettingsPage } from './pages/dashboard/SettingsPage.jsx';
+import { clearAuthToken, fileApi, member1Api, setAuthToken } from './services/api.js';
 
-// File Management Module (Member 2 / Your 8 Pages)
+// Member 4 Security & Blockchain Module
+import { EncryptionStatusPage } from './pages/member4/EncryptionStatusPage.jsx';
+import { DecryptionPage } from './pages/member4/DecryptionPage.jsx';
+import { PasskeyVerificationPage } from './pages/member4/PasskeyVerificationPage.jsx';
+import { IntegrityVerificationPage } from './pages/member4/IntegrityVerificationPage.jsx';
+import { BlockchainHistoryPage } from './pages/member4/BlockchainHistoryPage.jsx';
+import { SecurityLogsPage } from './pages/member4/SecurityLogsPage.jsx';
+import { VersionRecoveryPage } from './pages/member4/VersionRecoveryPage.jsx';
+
+// Member 2 File Management Module
 import FileUploadPage from './pages/file-management/FileUploadPage.jsx';
 import SelectFilesManualPage from './pages/file-management/SelectFilesManualPage.jsx';
 import SelectAllFilesPage from './pages/file-management/SelectAllFilesPage.jsx';
@@ -19,21 +29,21 @@ import FileDetailsPage from './pages/file-management/FileDetailsPage.jsx';
 import FilePreviewPage from './pages/file-management/FilePreviewPage.jsx';
 import DownloadConfirmationPage from './pages/file-management/DownloadConfirmationPage.jsx';
 import DeleteConfirmationPage from './pages/file-management/DeleteConfirmationPage.jsx';
-import { clearAuthToken, fileApi, member1Api, setAuthToken } from './services/api.js';
 
 export default function App() {
   const handleBulkRecoveryUpdate = async (updates) => {
-  const valid = updates.filter((u) => u.mongoId);
-  if (valid.length > 0) {
-    const res = await fileApi.updateBulkRecovery(valid);
-    if (res?.files) {
-      setVaultFiles(res.files);
-      setSelectedFile(
-        (prev) => res.files.find((f) => f.id === prev?.id) || res.files[0] || null
-      );
+    const valid = updates.filter((u) => u.mongoId);
+    if (valid.length > 0) {
+      const res = await fileApi.updateBulkRecovery(valid);
+      if (res?.files) {
+        setVaultFiles(res.files);
+        setSelectedFile(
+          (prev) => res.files.find((f) => f.id === prev?.id) || res.files[0] || null
+        );
+      }
     }
-  }
-};
+  };
+
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [publicView, setPublicView] = useState('landing');
   const [authView, setAuthView] = useState('login');
@@ -58,54 +68,52 @@ export default function App() {
 
   // Shared File Management State
   const [vaultFiles, setVaultFiles] = useState([]);
-const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
 
-const loadVaultFiles = async () => {
-  try {
-    const data = await fileApi.listFiles();
-    const list = data.files || [];
-    setVaultFiles(list);
-    setSelectedFile((prev) => prev || list[0] || null);
-  } catch {
-    // fallback if server not reachable
-  }
-};
+  const loadVaultFiles = async () => {
+    try {
+      const data = await fileApi.listFiles();
+      const list = data.files || [];
+      setVaultFiles(list);
+      setSelectedFile((prev) => prev || list[0] || null);
+    } catch {
+      // fallback if server not reachable
+    }
+  };
 
-const handleAddUploadedFiles = (newFiles) => {
+  const handleAddUploadedFiles = (newFiles) => {
     setVaultFiles((prev) => [...newFiles, ...prev]);
     if (newFiles?.length) {
       setSelectedFile(newFiles[0]);
     }
   };
-  
+
   const handleUpdateFile = async (updatedFile) => {
-  if (updatedFile?.mongoId) {
-    try {
-      const res = await fileApi.verifyAirp(updatedFile.mongoId);
-      if (res?.file) updatedFile = res.file;
-    } catch {
-      // keep local state if needed
+    if (updatedFile?.mongoId) {
+      try {
+        const res = await fileApi.verifyAirp(updatedFile.mongoId);
+        if (res?.file) updatedFile = res.file;
+      } catch {
+        // keep local state if needed
+      }
     }
-  }
-  setSelectedFile(updatedFile);
-  setVaultFiles((prev) =>
-    prev.map((item) => (item.id === updatedFile.id ? updatedFile : item))
-  );
-};
+    setSelectedFile(updatedFile);
+    setVaultFiles((prev) =>
+      prev.map((item) => (item.id === updatedFile.id ? updatedFile : item))
+    );
+  };
 
-
-
-const handleDeleteFile = async (fileId) => {
-  const target = vaultFiles.find((item) => item.id === fileId);
-  if (target?.mongoId) {
-    await fileApi.deleteFile(target.mongoId).catch(() => {});
-  }
-  setVaultFiles((prev) => {
-    const remaining = prev.filter((item) => item.id !== fileId);
-    setSelectedFile(remaining[0] || null);
-    return remaining;
-  });
-};
+  const handleDeleteFile = async (fileId) => {
+    const target = vaultFiles.find((item) => item.id === fileId);
+    if (target?.mongoId) {
+      await fileApi.deleteFile(target.mongoId).catch(() => {});
+    }
+    setVaultFiles((prev) => {
+      const remaining = prev.filter((item) => item.id !== fileId);
+      setSelectedFile(remaining[0] || null);
+      return remaining;
+    });
+  };
 
   const refreshBootstrapStatus = async () => {
     try {
@@ -296,7 +304,16 @@ const handleDeleteFile = async (fileId) => {
             />
           )}
 
-          {/* File Management Module (All 8 Pages) */}
+          {/* Member 4 Security & Blockchain Module */}
+          {activePage === 'encryption-status' && <EncryptionStatusPage />}
+          {activePage === 'decryption' && <DecryptionPage />}
+          {activePage === 'passkey-verify' && <PasskeyVerificationPage />}
+          {activePage === 'integrity-verify' && <IntegrityVerificationPage />}
+          {activePage === 'blockchain-history' && <BlockchainHistoryPage />}
+          {activePage === 'security-logs' && <SecurityLogsPage />}
+          {activePage === 'version-recovery' && <VersionRecoveryPage />}
+
+          {/* Member 2 File Management Module */}
           {activePage === 'upload' && (
             <FileUploadPage
               onNavigate={setActivePage}
@@ -305,20 +322,20 @@ const handleDeleteFile = async (fileId) => {
           )}
 
           {activePage === 'select-manual' && (
-  <SelectFilesManualPage
-    files={vaultFiles}
-    onNavigate={setActivePage}
-    onSaveSelection={handleBulkRecoveryUpdate}
-  />
-)}
+            <SelectFilesManualPage
+              files={vaultFiles}
+              onNavigate={setActivePage}
+              onSaveSelection={handleBulkRecoveryUpdate}
+            />
+          )}
 
-{activePage === 'select-all' && (
-  <SelectAllFilesPage
-    files={vaultFiles}
-    onNavigate={setActivePage}
-    onConfirmSelectAll={handleBulkRecoveryUpdate}
-  />
-)}
+          {activePage === 'select-all' && (
+            <SelectAllFilesPage
+              files={vaultFiles}
+              onNavigate={setActivePage}
+              onConfirmSelectAll={handleBulkRecoveryUpdate}
+            />
+          )}
 
           {activePage === 'files' && (
             <MyFilesPage

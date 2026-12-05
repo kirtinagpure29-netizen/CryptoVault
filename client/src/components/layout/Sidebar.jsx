@@ -6,13 +6,20 @@ import {
   Shield,
   LogOut,
   X,
+  Lock,
+  Unlock,
+  KeyRound,
+  ShieldCheck,
+  Database,
+  Activity,
+  History,
   UploadCloud,
   FolderOpen,
   ListChecks,
   CheckSquare,
 } from 'lucide-react';
 
-export const NAV_ITEMS = [
+export const WORKSPACE_ITEMS = [
   {
     id: 'dashboard',
     label: 'Main Dashboard',
@@ -54,6 +61,46 @@ export const FILE_NAV_ITEMS = [
   },
 ];
 
+export const SECURITY_ITEMS = [
+  {
+    id: 'encryption-status',
+    label: 'Encryption Status',
+    icon: <Lock className="w-4 h-4" />,
+  },
+  {
+    id: 'decryption',
+    label: 'File Decryption',
+    icon: <Unlock className="w-4 h-4" />,
+  },
+  {
+    id: 'passkey-verify',
+    label: 'Passkey Verify',
+    icon: <KeyRound className="w-4 h-4" />,
+  },
+  {
+    id: 'integrity-verify',
+    label: 'Integrity Check',
+    icon: <ShieldCheck className="w-4 h-4" />,
+  },
+  {
+    id: 'blockchain-history',
+    label: 'Blockchain History',
+    icon: <Database className="w-4 h-4" />,
+  },
+  {
+    id: 'security-logs',
+    label: 'Security Logs',
+    icon: <Activity className="w-4 h-4" />,
+  },
+  {
+    id: 'version-recovery',
+    label: 'Version Recovery',
+    icon: <History className="w-4 h-4" />,
+  },
+];
+
+export const NAV_ITEMS = [...WORKSPACE_ITEMS, ...FILE_NAV_ITEMS, ...SECURITY_ITEMS];
+
 export function Sidebar({
   activePage,
   user,
@@ -76,7 +123,9 @@ export function Sidebar({
 
   const renderNavSection = (title, items) => (
     <div>
-      <p className="px-3 mb-2 text-xs font-medium text-[#767693]">{title}</p>
+      <p className="px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-[#767693]">
+        {title}
+      </p>
       <ul className="space-y-1">
         {items.map((item) => {
           const isActive = item.matchPages
@@ -88,7 +137,7 @@ export function Sidebar({
                 type="button"
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
                   isActive
                     ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
                     : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
@@ -134,9 +183,17 @@ export function Sidebar({
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6" aria-label="Workspace navigation">
-        {renderNavSection('Workspace', NAV_ITEMS)}
-        {renderNavSection('File Management', FILE_NAV_ITEMS)}
+      <nav
+        className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5"
+        aria-label="Workspace navigation"
+      >
+        {renderNavSection('Workspace', WORKSPACE_ITEMS)}
+        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
+          {renderNavSection('File Management', FILE_NAV_ITEMS)}
+        </div>
+        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
+          {renderNavSection('Security & Blockchain', SECURITY_ITEMS)}
+        </div>
       </nav>
 
       <div className="p-4 border-t border-[rgba(168,85,247,0.18)] bg-[#11121F]/40 space-y-3">
