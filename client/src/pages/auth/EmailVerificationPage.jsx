@@ -6,21 +6,15 @@ import { member1Api } from '../../services/api.js';
 
 export function EmailVerificationPage({
   email,
-  initialPreviewOtp = '',
   onNavigateAuth,
   onBackHome,
   onVerified,
 }) {
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
-  const [previewOtp, setPreviewOtp] = useState(initialPreviewOtp);
   const [error, setError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [resentNotice, setResentNotice] = useState(false);
-
-  useEffect(() => {
-    setPreviewOtp(initialPreviewOtp);
-  }, [initialPreviewOtp]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -77,9 +71,9 @@ export function EmailVerificationPage({
   };
 
   const handleResend = async () => {
+    setError('');
     try {
-      const result = await member1Api.resendOtp({ email });
-      setPreviewOtp(result.previewOtp || '');
+      await member1Api.resendOtp({ email });
       setCooldown(30);
       setResentNotice(true);
       setTimeout(() => setResentNotice(false), 3000);
@@ -92,7 +86,7 @@ export function EmailVerificationPage({
     <AuthLayout
       onBackHome={onBackHome}
       title="Verify your email address"
-      subtitle={`Enter the 6-digit verification code issued for ${email} to activate your account.`}
+      subtitle={`Enter the 6-digit verification code sent to ${email} (check your inbox or spam folder).`}
       footer={
         <button
           type="button"
@@ -105,19 +99,14 @@ export function EmailVerificationPage({
       }
     >
       <form onSubmit={handleVerify} className="space-y-5">
-        <div className="p-3.5 rounded-[12px] bg-[#11121F]/70 border border-[rgba(168,85,247,0.22)] space-y-1.5">
+        <div className="p-3.5 rounded-[12px] bg-[#11121F]/70 border border-[rgba(168,85,247,0.22)]">
           <div className="flex items-center gap-3">
             <MailCheck className="w-5 h-5 text-[#06B6D4] shrink-0" />
             <span className="text-xs text-[#A1A1B8] truncate">
-              Target inbox:{' '}
+              Verification code sent to:{' '}
               <strong className="text-[#F3F4F6] font-medium">{email}</strong>
             </span>
           </div>
-          {previewOtp && (
-            <p className="text-xs text-[#06B6D4] pl-8 tabular-data">
-              Dev preview code: <strong>{previewOtp}</strong>
-            </p>
-          )}
         </div>
 
         <div>
@@ -151,7 +140,7 @@ export function EmailVerificationPage({
         {resentNotice && (
           <div className="flex items-center gap-2 text-xs text-[#06B6D4]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>A fresh 6-digit code has been issued.</span>
+            <span>A fresh 6-digit code has been sent to your email.</span>
           </div>
         )}
 
