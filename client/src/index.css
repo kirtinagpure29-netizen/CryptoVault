@@ -43,6 +43,7 @@
   --shadow-glow-purple: 0 0 26px -4px rgba(168, 85, 247, 0.36);
   --shadow-glow-cyan: 0 0 22px -4px rgba(6, 182, 212, 0.30);
   --shadow-btn-primary: 0 6px 18px -2px rgba(168, 85, 247, 0.42);
+  --glow-button: 0 4px 18px rgba(168, 85, 247, 0.32);
 
   /* Transitions */
   --ease-ui: cubic-bezier(0.16, 1, 0.3, 1);
@@ -63,6 +64,11 @@
 
   * {
     border-color: var(--border-subtle);
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
   }
 
   ::selection {
@@ -123,6 +129,31 @@
 .tabular-data {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Member 3 Secure File Sharing Utilities */
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.cv-glass {
+  background: rgba(27, 28, 46, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.cv-primary-gradient {
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-highlight) 100%);
+}
+
+.cv-primary-gradient:hover {
+  filter: brightness(1.08);
+  box-shadow: var(--glow-button);
 }
 
 /* Subtle Custom Scrollbar */
@@ -224,7 +255,5 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
