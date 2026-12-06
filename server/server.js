@@ -145,8 +145,9 @@ const requireAuth = async (req, res, next) => {
     req.authUser = user;
     req.authSession = session;
     next();
-  } catch {
-    res.status(500).json({ error: 'Authentication check failed.' });
+  } catch (err) {
+    console.error('Auth error:', err.message);
+    res.status(500).json({ error: `Authentication check failed: ${err.message}` });
   }
 };
 

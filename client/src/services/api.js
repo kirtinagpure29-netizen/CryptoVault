@@ -77,6 +77,16 @@ export const member4Api = {
   getVersions: () => request('/api/member4/versions'),
   restoreVersion: (versionId) =>
     request(`/api/member4/versions/restore/${encodeURIComponent(versionId)}`, { method: 'POST' }),
+  deleteFile: (fileId) =>
+    request(`/api/member4/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' }),
+  bulkDeleteFiles: (fileIds) =>
+    request('/api/member4/files/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ fileIds }),
+    }),
+  deleteVersion: (versionId) =>
+    request(`/api/member4/versions/${encodeURIComponent(versionId)}`, { method: 'DELETE' }),
+
 };
 
 export const fileApi = {

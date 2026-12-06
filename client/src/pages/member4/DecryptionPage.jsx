@@ -4,24 +4,35 @@ import { member4Api } from '../../services/api.js';
 
 export function DecryptionPage() {
     const [files, setFiles] = useState([]);
+    const [isLoadingFiles, setIsLoadingFiles] = useState(true);
     const [fileId, setFileId] = useState('');
     const [passkey, setPasskey] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [result, setResult] = useState(null);
     const [error, setError] = useState('');
 
     useEffect(() => {
-        member4Api.getEncryptionStatus().then((d) => setFiles(d.files || [])).catch(() => { });
+        setIsLoadingFiles(true);
+        member4Api
+            .getEncryptionStatus()
+            .then((d) => setFiles((d.files || []).filter((f) => f.status === 'Encrypted')))
+            .catch((err) => setError(err.message || 'Failed to load encrypted files.'))
+            .finally(() => setIsLoadingFiles(false));
     }, []);
 
     const handleDecrypt = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
         setError('');
         setResult(null);
+        setIsSubmitting(true);
         try {
             const data = await member4Api.decryptFile({ fileId, passkey });
             setResult(data);
         } catch (err) {
-            setError(err.message);
+            setError(err.message || 'Decryption failed.');
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -42,21 +53,28 @@ export function DecryptionPage() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-[#F3F4F6]">Secure File Decryption</h1>
-                <p className="text-sm text-[#A1A1B8]">Decrypt AES-256-GCM files and validate integrity against blockchain SHA-256 hash.</p>
+                <p className="text-sm text-[#A1A1B8]">
+                    Decrypt AES-256-GCM files and validate integrity against blockchain SHA-256 hash.
+                </p>
             </div>
 
-            <form onSubmit={handleDecrypt} className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-6 space-y-4 max-w-2xl">
+            <form onSubmit={handleDecrypt} autoComplete="off" className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-6 space-y-4 max-w-2xl">
                 <div>
                     <label className="block text-sm text-[#A1A1B8] mb-1.5">Select Encrypted File</label>
                     <select
                         value={fileId}
                         onChange={(e) => setFileId(e.target.value)}
+                        disabled={isLoadingFiles || isSubmitting}
                         className="w-full bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2.5 text-sm"
                         required
                     >
-                        <option value="">-- Choose Encrypted File --</option>
+                        <option value="">
+                            {isLoadingFiles ? 'Loading encrypted files...' : '-- Choose Encrypted File --'}
+                        </option>
                         {files.map((f) => (
-                            <option key={f.fileId} value={f.fileId}>{f.fileName} ({f.fileId})</option>
+                            <option key={f.fileId} value={f.fileId}>
+                                {f.fileName} ({f.fileId})
+                            </option>
                         ))}
                     </select>
                 </div>
@@ -65,9 +83,11 @@ export function DecryptionPage() {
                     <label className="block text-sm text-[#A1A1B8] mb-1.5">File Passkey</label>
                     <input
                         type="password"
+                        name="decrypt-file-passkey"
+                        autoComplete="new-password"
                         value={passkey}
                         onChange={(e) => setPasskey(e.target.value)}
-                        placeholder="Enter passkey (Demo: Crypto@123)"
+                        placeholder="Enter your file encryption passkey"
                         className="w-full bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2.5 text-sm"
                         required
                     />
@@ -75,9 +95,11 @@ export function DecryptionPage() {
 
                 <button
                     type="submit"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-gradient-to-r from-[#A855F7] to-[#06B6D4] text-sm font-semibold text-white cursor-pointer"
+                    disabled={isSubmitting || isLoadingFiles}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-gradient-to-r from-[#A855F7] to-[#06B6D4] text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
                 >
-                    <Unlock className="w-4 h-4" /> Decrypt & Verify Integrity
+                    <Unlock className="w-4 h-4" />
+                    {isSubmitting ? 'Decrypting & Verifying...' : 'Decrypt & Verify Integrity'}
                 </button>
 
                 {error && <p className="text-sm text-[#F43F5E] font-medium">{error}</p>}
@@ -93,8 +115,14 @@ export function DecryptionPage() {
                             Blockchain SHA-256 Matched
                         </span>
                     </div>
-                    <p className="text-sm"><strong className="text-[#A1A1B8]">SHA-256:</strong> <span className="font-mono text-xs text-[#06B6D4] break-all">{result.computedSha256}</span></p>
-                    <p className="text-sm"><strong className="text-[#A1A1B8]">Blockchain Tx:</strong> <span className="font-mono text-xs text-[#A855F7] break-all">{result.txHash}</span></p>
+                    <p className="text-sm">
+                        <strong className="text-[#A1A1B8]">SHA-256:</strong>{' '}
+                        <span className="font-mono text-xs text-[#06B6D4] break-all">{result.computedSha256}</span>
+                    </p>
+                    <p className="text-sm">
+                        <strong className="text-[#A1A1B8]">Blockchain Tx:</strong>{' '}
+                        <span className="font-mono text-xs text-[#A855F7] break-all">{result.txHash}</span>
+                    </p>
                     <button
                         type="button"
                         onClick={handleDownload}
