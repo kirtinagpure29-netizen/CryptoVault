@@ -1,13 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
   Fingerprint,
+  FolderOpen,
   HardDrive,
   KeyRound,
   MonitorCheck,
   Settings,
+  Share2,
   ShieldCheck,
+  Trash2,
+  UploadCloud,
   UserCircle,
 } from 'lucide-react';
 import {
@@ -17,16 +21,7 @@ import {
   PageHeader,
   Table,
 } from '../../components/ui/index.js';
-
-const WEEKLY_SERIES = [
-  { day: 'Mon', logins: 4, checks: 9 },
-  { day: 'Tue', logins: 7, checks: 13 },
-  { day: 'Wed', logins: 5, checks: 10 },
-  { day: 'Thu', logins: 9, checks: 16 },
-  { day: 'Fri', logins: 8, checks: 14 },
-  { day: 'Sat', logins: 4, checks: 7 },
-  { day: 'Sun', logins: 6, checks: 12 },
-];
+import { fileApi, member1Api } from '../../services/api.js';
 
 export function MainDashboardPage({
   user,
@@ -37,7 +32,46 @@ export function MainDashboardPage({
   onNavigate,
 }) {
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [hoveredDay, setHoveredDay] = useState(null);
+  const [centerTab, setCenterTab] = useState('files'); // 'files' | 'sessions'
+  const [vaultFiles, setVaultFiles] = useState([]);
+  const [loadingFiles, setLoadingFiles] = useState(true);
+  const [localSessions, setLocalSessions] = useState(sessions || []);
+  const [revokingId, setRevokingId] = useState('');
+
+  useEffect(() => {
+    setLocalSessions(sessions || []);
+  }, [sessions]);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingFiles(true);
+    fileApi
+      .listFiles()
+      .then((data) => {
+        if (active) setVaultFiles(Array.isArray(data?.files) ? data.files : []);
+      })
+      .catch(() => {
+        if (active) setVaultFiles([]);
+      })
+      .finally(() => {
+        if (active) setLoadingFiles(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleRevokeSession = async (sessionId) => {
+    setRevokingId(sessionId);
+    try {
+      await member1Api.revokeSession(sessionId);
+      setLocalSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } catch {
+      // ignore if already revoked
+    } finally {
+      setRevokingId('');
+    }
+  };
 
   const filteredActivities = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -58,7 +92,7 @@ export function MainDashboardPage({
     { label: 'Email Verified', ok: user.emailVerified, target: 'profile' },
     { label: 'Two-Factor Auth', ok: user.twoFactorEnabled, target: 'settings' },
     { label: 'PBKDF2-SHA256 Hash', ok: true, target: 'settings' },
-    { label: 'Active Session Guard', ok: sessions.length > 0, target: 'profile' },
+    { label: 'Active Session Guard', ok: localSessions.length > 0, target: 'profile' },
   ];
   const passedChecks = protectionChecks.filter((c) => c.ok).length;
   const readinessPercent = Math.round((passedChecks / protectionChecks.length) * 100);
@@ -74,25 +108,10 @@ export function MainDashboardPage({
     .slice(0, 2)
     .toUpperCase();
 
-  // Interactive SVG Dual-Curve Chart Coordinates
-  const chartW = 620;
-  const chartH = 190;
-  const padX = 28;
-  const padY = 20;
-  const innerW = chartW - padX * 2;
-  const innerH = chartH - padY * 2;
-  const maxVal = 18;
-
-  const getX = (i) => padX + (i / (WEEKLY_SERIES.length - 1)) * innerW;
-  const getY = (val) => padY + innerH - (val / maxVal) * innerH;
-
-  const checksPolyline = WEEKLY_SERIES.map((d, i) => `${getX(i)},${getY(d.checks)}`).join(' ');
-  const loginsPolyline = WEEKLY_SERIES.map((d, i) => `${getX(i)},${getY(d.logins)}`).join(' ');
-  const checksArea = `M ${getX(0)},${padY + innerH} L ${WEEKLY_SERIES.map(
-    (d, i) => `${getX(i)},${getY(d.checks)}`
-  ).join(' L ')} L ${getX(WEEKLY_SERIES.length - 1)},${padY + innerH} Z`;
-
-  const activeDayData = hoveredDay !== null ? WEEKLY_SERIES[hoveredDay] : null;
+  const protectedFilesCount = vaultFiles.filter(
+    (f) => f.recoveryEnabled || f.airpVerified
+  ).length;
+  const recentFiles = vaultFiles.slice(0, 4);
 
   const columns = [
     {
@@ -161,15 +180,15 @@ export function MainDashboardPage({
       <PageHeader
         kicker="CryptoVault Command Center"
         title={`Welcome back, ${user.fullName.split(' ')[0]}`}
-        description="Monitor your cryptographic identity posture, active device sessions, and authentication audit stream."
+        description="Monitor your cryptographic identity posture, encrypted vault files, and active device sessions."
         actions={
           <>
             <Button
               variant="secondary"
-              onClick={() => onNavigate('profile')}
-              icon={<UserCircle className="w-4 h-4 text-[#06B6D4]" />}
+              onClick={() => onNavigate('upload')}
+              icon={<UploadCloud className="w-4 h-4 text-[#06B6D4]" />}
             >
-              User Profile
+              Upload File
             </Button>
             <Button
               variant="primary"
@@ -303,21 +322,21 @@ export function MainDashboardPage({
             </div>
           </Card>
 
-          <Card padding="md" onClick={() => onNavigate('settings')}>
+          <Card padding="md" onClick={() => onNavigate('files')}>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-[#A1A1B8]">
-                  Two-Factor Auth
+                  Vault Files
                 </p>
-                <p className="text-2xl font-bold text-[#F3F4F6] mt-2">
-                  {user.twoFactorEnabled ? 'Enabled' : 'Disabled'}
+                <p className="text-2xl font-bold text-[#F3F4F6] tabular-data mt-2">
+                  {loadingFiles ? '—' : vaultFiles.length}
                 </p>
                 <p className="text-xs text-[#A855F7] mt-2">
-                  Manage in Settings
+                  {protectedFilesCount} recovery-protected
                 </p>
               </div>
               <div className="w-10 h-10 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.28)] flex items-center justify-center text-[#A855F7] shrink-0">
-                <KeyRound className="w-5 h-5" />
+                <FolderOpen className="w-5 h-5" />
               </div>
             </div>
           </Card>
@@ -329,10 +348,10 @@ export function MainDashboardPage({
                   Active Sessions
                 </p>
                 <p className="text-2xl font-bold text-[#F3F4F6] tabular-data mt-2">
-                  {sessions.length}
+                  {localSessions.length}
                 </p>
                 <p className="text-xs text-[#A1A1B8] mt-2">
-                  In-memory Bearer tokens
+                  MongoDB Bearer tokens
                 </p>
               </div>
               <div className="w-10 h-10 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.28)] flex items-center justify-center text-[#06B6D4] shrink-0">
@@ -362,157 +381,205 @@ export function MainDashboardPage({
         </div>
       )}
 
-      {/* Interactive Dual-Curve Telemetry Chart + Quick Workspace Actions */}
+      {/* Live Vault & Session Control Center + Quick Workspace Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card
           className="lg:col-span-2"
-          title="Authentication & Token Verification Telemetry"
-          subtitle="Interactive 7-day trend comparing workspace logins against token checks."
+          title="Live Vault & Device Control"
+          subtitle="Real-time overview of your encrypted MongoDB files and active device sessions."
           headerAction={
-            <div className="text-xs tabular-data text-[#F3F4F6]">
-              {activeDayData ? (
-                <span>
-                  <span className="text-[#A1A1B8]">{activeDayData.day}</span>
-                  <span className="mx-1.5 text-[#767693]">·</span>
-                  <span className="text-[#A855F7]">{activeDayData.logins} logins</span>
-                  <span className="mx-1.5 text-[#767693]">·</span>
-                  <span className="text-[#06B6D4]">{activeDayData.checks} checks</span>
-                </span>
-              ) : (
-                <span className="text-[#A1A1B8]">Hover points to inspect</span>
-              )}
+            <div
+              className="flex items-center gap-1 p-1 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)]"
+              role="group"
+              aria-label="Switch dashboard control view"
+            >
+              <button
+                type="button"
+                onClick={() => setCenterTab('files')}
+                className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-all cursor-pointer ${
+                  centerTab === 'files'
+                    ? 'bg-[#24243B] text-[#F3F4F6] border border-[rgba(168,85,247,0.45)]'
+                    : 'text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6]'
+                }`}
+              >
+                Recent Files ({vaultFiles.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCenterTab('sessions')}
+                className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-all cursor-pointer ${
+                  centerTab === 'sessions'
+                    ? 'bg-[#24243B] text-[#F3F4F6] border border-[rgba(168,85,247,0.45)]'
+                    : 'text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6]'
+                }`}
+              >
+                Active Devices ({localSessions.length})
+              </button>
             </div>
           }
         >
-          <div className="flex items-center gap-5 text-xs text-[#A1A1B8] mb-3">
-            <span className="inline-flex items-center gap-2">
-              <span className="w-3 h-0.5 bg-[#06B6D4] rounded-full" />
-              <span>Token Verifications</span>
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <span className="w-3 h-0.5 bg-[#D946EF] rounded-full" />
-              <span>Workspace Logins</span>
-            </span>
-          </div>
-
-          <svg
-            viewBox={`0 0 ${chartW} ${chartH}`}
-            className="w-full h-auto block select-none"
-            role="img"
-            aria-label="Weekly authentication and token verification trend"
-          >
-            <defs>
-              <linearGradient id="cvDashArea" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#06B6D4" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#06B6D4" stopOpacity="0.01" />
-              </linearGradient>
-            </defs>
-
-            {[0, 0.33, 0.66, 1].map((r, idx) => {
-              const y = padY + innerH * r;
-              return (
-                <line
-                  key={idx}
-                  x1={padX}
-                  y1={y}
-                  x2={chartW - padX}
-                  y2={y}
-                  stroke="rgba(168, 85, 247, 0.14)"
-                  strokeDasharray="3 4"
-                />
-              );
-            })}
-
-            <path d={checksArea} fill="url(#cvDashArea)" />
-            <polyline
-              fill="none"
-              stroke="#06B6D4"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={checksPolyline}
-            />
-            <polyline
-              fill="none"
-              stroke="#D946EF"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={loginsPolyline}
-            />
-
-            {WEEKLY_SERIES.map((d, i) => {
-              const cx = getX(i);
-              const cyChecks = getY(d.checks);
-              const cyLogins = getY(d.logins);
-              const isHover = hoveredDay === i;
-
-              return (
-                <g key={d.day}>
-                  {isHover && (
-                    <line
-                      x1={cx}
-                      y1={padY}
-                      x2={cx}
-                      y2={padY + innerH}
-                      stroke="rgba(168, 85, 247, 0.45)"
-                      strokeWidth="1"
-                    />
-                  )}
-                  <text
-                    x={cx}
-                    y={chartH - 3}
-                    textAnchor="middle"
-                    fill={isHover ? '#F3F4F6' : '#A1A1B8'}
-                    fontSize="10"
-                    fontFamily="JetBrains Mono, monospace"
+          {centerTab === 'files' ? (
+            loadingFiles ? (
+              <p className="text-xs text-[#A1A1B8] py-8 text-center">
+                Loading vault files...
+              </p>
+            ) : recentFiles.length === 0 ? (
+              <div className="rounded-[12px] bg-[#1B1C2E]/70 border border-dashed border-[rgba(168,85,247,0.28)] p-6 text-center space-y-3">
+                <UploadCloud className="w-8 h-8 text-[#06B6D4] mx-auto" />
+                <div>
+                  <p className="text-sm font-semibold text-[#F3F4F6]">
+                    Your encrypted vault is ready
+                  </p>
+                  <p className="text-xs text-[#A1A1B8] mt-1">
+                    Upload your first document to split keys, enable AIRP recovery, and share securely.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onNavigate('upload')}
+                    icon={<UploadCloud className="w-3.5 h-3.5" />}
                   >
-                    {d.day}
-                  </text>
-                  <circle
-                    cx={cx}
-                    cy={cyChecks}
-                    r={isHover ? 5 : 3.2}
-                    fill="#11121F"
-                    stroke="#06B6D4"
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx={cx}
-                    cy={cyLogins}
-                    r={isHover ? 5 : 3.2}
-                    fill="#11121F"
-                    stroke="#D946EF"
-                    strokeWidth="2"
-                  />
-                  <rect
-                    x={cx - innerW / WEEKLY_SERIES.length / 2}
-                    y={padY}
-                    width={innerW / WEEKLY_SERIES.length}
-                    height={innerH}
-                    fill="transparent"
-                    className="cursor-crosshair"
-                    onMouseEnter={() => setHoveredDay(i)}
-                    onMouseLeave={() => setHoveredDay(null)}
-                  />
-                </g>
-              );
-            })}
-          </svg>
+                    Upload First File
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onNavigate('files')}
+                    icon={<FolderOpen className="w-3.5 h-3.5 text-[#06B6D4]" />}
+                  >
+                    Open My Files
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {recentFiles.map((file, idx) => {
+                  const fileName = file.name || file.fileName || `Vault File ${idx + 1}`;
+                  const isProtected = Boolean(file.recoveryEnabled || file.airpVerified);
+                  return (
+                    <div
+                      key={file.id || file.mongoId || idx}
+                      className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#F3F4F6] truncate">
+                          {fileName}
+                        </p>
+                        <p className="text-xs text-[#A1A1B8] mt-0.5">
+                          {file.size || file.formattedSize || 'Encrypted'} ·{' '}
+                          <span className={isProtected ? 'text-[#06B6D4]' : 'text-[#A855F7]'}>
+                            {isProtected ? 'AIRP Protected' : 'Standard Vault'}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('files')}
+                          className="px-2.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#24243B] text-[#F3F4F6] hover:border-[#06B6D4]/50 border border-[rgba(168,85,247,0.25)] transition-colors cursor-pointer"
+                        >
+                          Manage
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="flex items-center justify-between pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('files')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#06B6D4] hover:text-[#A855F7] transition-colors cursor-pointer"
+                  >
+                    <span>View all files</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('upload')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A855F7] hover:text-[#D946EF] transition-colors cursor-pointer"
+                  >
+                    <UploadCloud className="w-3.5 h-3.5" />
+                    <span>Upload new</span>
+                  </button>
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="space-y-2.5">
+              {localSessions.length === 0 ? (
+                <p className="text-xs text-[#A1A1B8] py-8 text-center">
+                  No active device sessions found.
+                </p>
+              ) : (
+                localSessions.map((sess) => (
+                  <div
+                    key={sess.id}
+                    className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#F3F4F6] truncate">
+                        {sess.device || 'Browser Session'}{' '}
+                        {sess.current && (
+                          <span className="text-xs text-[#06B6D4] font-semibold">
+                            · Current
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-[#A1A1B8] mt-0.5 tabular-data">
+                        {sess.ipAddress} · {sess.location} · {sess.lastActive}
+                      </p>
+                    </div>
+                    {!sess.current && (
+                      <button
+                        type="button"
+                        disabled={revokingId === sess.id}
+                        onClick={() => handleRevokeSession(sess.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#24243B] text-[#D946EF] border border-[rgba(217,70,239,0.35)] hover:bg-[#D946EF]/15 transition-colors cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{revokingId === sess.id ? 'Revoking...' : 'Revoke'}</span>
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
         </Card>
 
         <Card
-          title="Identity Quick Actions"
-          subtitle="Direct controls for your Member 1 account workspace."
+          title="Workspace Quick Actions"
+          subtitle="Direct controls for your CryptoVault workspace."
         >
           <div className="space-y-3">
             <button
               type="button"
-              onClick={() => onNavigate('profile')}
+              onClick={() => onNavigate('upload')}
               className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] hover:border-[#06B6D4]/55 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <Fingerprint className="w-4 h-4 text-[#06B6D4] shrink-0" />
+                <UploadCloud className="w-4 h-4 text-[#06B6D4] shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[#F3F4F6] truncate">
+                    Encrypt & Upload File
+                  </p>
+                  <p className="text-xs text-[#A1A1B8] mt-0.5 truncate">
+                    AES-256-GCM + AIRP recovery
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#06B6D4] shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] hover:border-[#A855F7]/65 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Fingerprint className="w-4 h-4 text-[#A855F7] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[#F3F4F6] truncate">
                     Update Profile Identity
@@ -522,41 +589,22 @@ export function MainDashboardPage({
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-[#06B6D4] shrink-0" />
+              <ArrowRight className="w-4 h-4 text-[#A855F7] shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('settings')}
-              className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] hover:border-[#A855F7]/65 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
+              className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] hover:border-[#D946EF]/65 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <KeyRound className="w-4 h-4 text-[#A855F7] shrink-0" />
+                <KeyRound className="w-4 h-4 text-[#D946EF] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[#F3F4F6] truncate">
                     Rotate Account Password
                   </p>
                   <p className="text-xs text-[#A1A1B8] mt-0.5 truncate">
                     Update PBKDF2-SHA256 secret
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-[#A855F7] shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
-              className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] hover:border-[#D946EF]/65 flex items-center justify-between gap-3 text-left transition-all cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <MonitorCheck className="w-4 h-4 text-[#D946EF] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                    Audit Active Sessions
-                  </p>
-                  <p className="text-xs text-[#A1A1B8] mt-0.5 truncate">
-                    {sessions.length} trusted session(s) online
                   </p>
                 </div>
               </div>
