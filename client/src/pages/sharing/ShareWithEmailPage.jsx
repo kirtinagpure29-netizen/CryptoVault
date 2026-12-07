@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   MailPlus,
   SearchCheck,
@@ -21,61 +21,7 @@ import {
   PageHeader,
   Table,
 } from '../../components/ui';
-
-const VAULT_FILES = [
-  {
-    id: 'file-101',
-    fileName: 'Q4_Financial_Audit_Report.pdf',
-    extension: 'PDF',
-    sizeLabel: '4.60 MB',
-    driveFileId: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs',
-    sha256Prefix: '8f434346...dc327aa4',
-  },
-  {
-    id: 'file-102',
-    fileName: 'SmartContract_Deployment_Keys.docx',
-    extension: 'DOCX',
-    sizeLabel: '1.19 MB',
-    driveFileId: '1H9kLmP4ZrT8wQxNvYcE2sUj6AoD5fGhJ',
-    sha256Prefix: '2c26b46b...6266e7ae',
-  },
-  {
-    id: 'file-103',
-    fileName: 'Patient_Consent_Scan_04.png',
-    extension: 'PNG',
-    sizeLabel: '3.04 MB',
-    driveFileId: '1MnO8pQrS5tUvWxY2zAbCdE6fGhIjK9Lm',
-    sha256Prefix: '6b86b273...b7875b4b',
-  },
-];
-
-const KNOWN_PUBLIC_KEYS = {
-  'aarav.kulkarni@cryptovault.io': 'SHA256:9B:4F:11:A2:88:C0:4E:D7',
-  'sneha.deshmukh@cryptovault.io': 'SHA256:3E:8D:72:F1:09:B4:6A:1C',
-  'rohan.patil@cryptovault.io': 'SHA256:C4:19:50:D8:22:7F:9A:03',
-  'meera.joshi@cryptovault.io': 'SHA256:7A:02:E6:44:15:8B:3D:F9',
-};
-
-const INITIAL_EMAIL_HISTORY = [
-  {
-    id: 'mail-401',
-    fileName: 'Q4_Financial_Audit_Report.pdf',
-    recipientEmail: 'aarav.kulkarni@cryptovault.io',
-    keyStatus: 'Key Wrapped (RSA-OAEP)',
-    permission: 'download_decrypt',
-    sentAt: '2026-12-03 19:20',
-    receiptHash: '0x71e8c40b...99a2d31f',
-  },
-  {
-    id: 'mail-402',
-    fileName: 'SmartContract_Deployment_Keys.docx',
-    recipientEmail: 'external.auditor@partnerfirm.com',
-    keyStatus: 'Invite Pending Key Setup',
-    permission: 'view_verify',
-    sentAt: '2026-12-03 14:05',
-    receiptHash: '0x39b14f20...18c7e40a',
-  },
-];
+import { shareApi } from '../../services/api.js';
 
 const PERMISSION_LABELS = {
   download_decrypt: 'Download & Decrypt',
@@ -87,30 +33,60 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-export function ShareWithEmailPage({ isRefreshing = false }) {
-  const [selectedFileId, setSelectedFileId] = useState(VAULT_FILES[0].id);
+function formatBytes(bytes = 0) {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefreshing = false }) {
+  const [files, setFiles] = useState([]);
+  const [selectedFileId, setSelectedFileId] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [emailError, setEmailError] = useState('');
-  const [recipients, setRecipients] = useState([
-    {
-      id: 'rec-1',
-      email: 'sneha.deshmukh@cryptovault.io',
-      registered: true,
-      publicKeyFingerprint: 'SHA256:3E:8D:72:F1:09:B4:6A:1C',
-    },
-  ]);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [recipients, setRecipients] = useState([]);
   const [permission, setPermission] = useState('download_decrypt');
+  const [expiryDate, setExpiryDate] = useState(
+    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  );
   const [message, setMessage] = useState('');
   const [includeBlockchainReceipt, setIncludeBlockchainReceipt] = useState(true);
   const [isSending, setIsSending] = useState(false);
-  const [history, setHistory] = useState(INITIAL_EMAIL_HISTORY);
+  const [loading, setLoading] = useState(true);
+  const [history, setHistory] = useState([]);
   const [receiptModalRecords, setReceiptModalRecords] = useState(null);
+  const [emailWarning, setEmailWarning] = useState('');
   const [copiedId, setCopiedId] = useState(null);
 
-  const selectedFile =
-    VAULT_FILES.find((f) => f.id === selectedFileId) ?? VAULT_FILES[0];
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [ctx, emailHistory] = await Promise.all([
+        shareApi.getContext(),
+        shareApi.listSharedByMe('email'),
+      ]);
+      const loadedFiles = ctx.files || [];
+      setFiles(loadedFiles);
+      setSelectedFileId((prev) =>
+        loadedFiles.some((f) => f.mongoId === prev) ? prev : loadedFiles[0]?.mongoId || ''
+      );
+      setHistory(emailHistory.shares || []);
+    } catch (err) {
+      setEmailError(err.message || 'Could not load vault files.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const handleAddEmail = () => {
+  useEffect(() => {
+    loadData();
+  }, [propFiles.length]);
+
+  const selectedFile = files.find((f) => f.mongoId === selectedFileId) || files[0] || null;
+
+  const handleAddEmail = async () => {
     const normalized = emailInput.trim().toLowerCase();
     if (!normalized) {
       setEmailError('Please enter a recipient email address.');
@@ -125,19 +101,25 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
       return;
     }
 
-    const foundFingerprint = KNOWN_PUBLIC_KEYS[normalized] ?? null;
-
-    setRecipients((prev) => [
-      ...prev,
-      {
-        id: `rec-${Date.now()}`,
-        email: normalized,
-        registered: Boolean(foundFingerprint),
-        publicKeyFingerprint: foundFingerprint,
-      },
-    ]);
-    setEmailInput('');
+    setIsLookingUp(true);
     setEmailError('');
+    try {
+      const lookup = await shareApi.lookupEmail(normalized);
+      setRecipients((prev) => [
+        ...prev,
+        {
+          id: `rec-${Date.now()}`,
+          email: lookup.email,
+          registered: Boolean(lookup.registered),
+          publicKeyFingerprint: lookup.publicKeyFingerprint || null,
+        },
+      ]);
+      setEmailInput('');
+    } catch (err) {
+      setEmailError(err.message || 'Could not verify recipient email.');
+    } finally {
+      setIsLookingUp(false);
+    }
   };
 
   const handleRemoveRecipient = (id) => {
@@ -146,51 +128,38 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
 
   const handleSendInvites = async (e) => {
     e.preventDefault();
+    if (!selectedFile) {
+      setEmailError('Upload a file first before sharing.');
+      return;
+    }
     if (recipients.length === 0) {
       setEmailError('Add at least one recipient email before sending.');
       return;
     }
 
     setIsSending(true);
+    setEmailError('');
+    setEmailWarning('');
     try {
-      const now = new Date();
-      const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-        2,
-        '0'
-      )}-${String(now.getDate()).padStart(2, '0')} ${String(
-        now.getHours()
-      ).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const res = await shareApi.sendEmailShares({
+        fileMongoId: selectedFile.mongoId,
+        emails: recipients.map((r) => r.email),
+        permission,
+        expiresAt: permission === 'time_limited' ? expiryDate : null,
+        message,
+        includeBlockchainReceipt,
+      });
 
-      const encoder = new TextEncoder();
-      const createdRecords = [];
-
-      for (const rec of recipients) {
-        const digestBuffer = await window.crypto.subtle.digest(
-          'SHA-256',
-          encoder.encode(`${selectedFile.id}:${rec.email}:${Date.now()}`)
-        );
-        const hex = Array.from(new Uint8Array(digestBuffer))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('');
-
-        createdRecords.push({
-          id: `mail-${Math.floor(1000 + Math.random() * 9000)}`,
-          fileName: selectedFile.fileName,
-          recipientEmail: rec.email,
-          keyStatus: rec.registered
-            ? 'Key Wrapped (RSA-OAEP)'
-            : 'Invite Pending Key Setup',
-          permission,
-          sentAt: timestamp,
-          receiptHash: `0x${hex.slice(0, 8)}...${hex.slice(-8)}`,
-        });
-      }
-
-      setHistory((prev) => [...createdRecords, ...prev]);
-      setReceiptModalRecords(createdRecords);
+      const created = res.records || [];
+      setHistory((prev) => [...created, ...prev]);
+      setReceiptModalRecords(created);
+      if (res.emailWarning) setEmailWarning(res.emailWarning);
+      setRecipients([]);
       setMessage('');
+    } catch (err) {
+      setEmailError(err.message || 'Failed to dispatch encrypted share.');
     } finally {
-      window.setTimeout(() => setIsSending(false), 250);
+      setIsSending(false);
     }
   };
 
@@ -210,9 +179,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
       header: 'Encrypted File',
       render: (row) => (
         <div className="min-w-[180px]">
-          <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">
-            {row.fileName}
-          </p>
+          <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
           <p className="text-xs text-[#A1A1B8] tabular-nums">{row.sentAt}</p>
         </div>
       ),
@@ -229,9 +196,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
         <span
           className={[
             'inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap',
-            row.keyStatus.startsWith('Key Wrapped')
-              ? 'text-[#06B6D4]'
-              : 'text-[#A855F7]',
+            row.keyStatus.startsWith('Key Wrapped') ? 'text-[#06B6D4]' : 'text-[#A855F7]',
           ].join(' ')}
         >
           {row.keyStatus.startsWith('Key Wrapped') ? (
@@ -248,7 +213,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
       header: 'Permission',
       render: (row) => (
         <span className="text-xs text-[#F3F4F6] whitespace-nowrap">
-          {PERMISSION_LABELS[row.permission]}
+          {PERMISSION_LABELS[row.permission] || row.permission}
         </span>
       ),
     },
@@ -264,13 +229,13 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
     },
   ];
 
-  if (isRefreshing) {
+  if (isRefreshing || loading) {
     return (
       <div className="space-y-6">
         <PageHeader
           section="Member 3 · Secure File Sharing"
           title="Share with Email"
-          description="Checking registered public keys and email delivery logs..."
+          description="Loading your vault files and email share records..."
         />
         <LoadingState rows={5} />
       </div>
@@ -285,57 +250,59 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
         description="Look up recipient Public Keys by email address and dispatch encrypted access invitations without ever sending plaintext files or passkeys."
       />
 
-      <form
-        onSubmit={handleSendInvites}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
-      >
+      <form onSubmit={handleSendInvites} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 space-y-6">
           <Card className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F4F6]">
-                1. Choose Encrypted File to Send
-              </h2>
+              <h2 className="text-base font-semibold text-[#F3F4F6]">1. Choose Encrypted File to Send</h2>
               <p className="text-xs text-[#A1A1B8]">
                 The email contains a secure vault pointer and wrapped AES key—never the raw file.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5">
-              {VAULT_FILES.map((file) => {
-                const active = file.id === selectedFile.id;
-                return (
-                  <button
-                    key={file.id}
-                    type="button"
-                    onClick={() => setSelectedFileId(file.id)}
-                    className={[
-                      'w-full text-left p-3.5 rounded-[12px] border transition-all duration-150 flex items-center justify-between gap-3',
-                      active
-                        ? 'bg-[#1B1C2E] border-[#A855F7]/70 shadow-[0_0_20px_rgba(168,85,247,0.18)]'
-                        : 'bg-[#1B1C2E]/55 border-[rgba(168,85,247,0.16)] hover:border-[rgba(168,85,247,0.40)]',
-                    ].join(' ')}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-[10px] bg-[#24243B] border border-[rgba(168,85,247,0.22)] flex items-center justify-center shrink-0">
-                        <FileLock2
-                          className={
-                            active ? 'w-4 h-4 text-[#06B6D4]' : 'w-4 h-4 text-[#A855F7]'
-                          }
-                        />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                          {file.fileName}
-                        </p>
-                        <p className="text-xs text-[#A1A1B8] tabular-nums">
-                          {file.extension} · {file.sizeLabel} · SHA-256 {file.sha256Prefix}
-                        </p>
+            {files.length === 0 ? (
+              <div className="p-6 rounded-[12px] bg-[#1B1C2E]/60 border border-[rgba(168,85,247,0.16)] text-center space-y-3">
+                <FileLock2 className="w-7 h-7 text-[#A855F7] mx-auto" />
+                <p className="text-sm font-medium text-[#F3F4F6]">No encrypted files available</p>
+                <p className="text-xs text-[#A1A1B8]">Upload a file in Member 2 before sharing via email.</p>
+                {onNavigate && (
+                  <Button variant="secondary" size="sm" onClick={() => onNavigate('upload')}>
+                    Go to File Upload
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 max-h-[260px] overflow-y-auto pr-1">
+                {files.map((file) => {
+                  const active = file.mongoId === selectedFile?.mongoId;
+                  return (
+                    <button
+                      key={file.mongoId}
+                      type="button"
+                      onClick={() => setSelectedFileId(file.mongoId)}
+                      className={[
+                        'w-full text-left p-3.5 rounded-[12px] border transition-all duration-150 flex items-center justify-between gap-3',
+                        active
+                          ? 'bg-[#1B1C2E] border-[#A855F7]/70 shadow-[0_0_20px_rgba(168,85,247,0.18)]'
+                          : 'bg-[#1B1C2E]/55 border-[rgba(168,85,247,0.16)] hover:border-[rgba(168,85,247,0.40)]',
+                      ].join(' ')}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="w-9 h-9 rounded-[10px] bg-[#24243B] border border-[rgba(168,85,247,0.22)] flex items-center justify-center shrink-0">
+                          <FileLock2 className={active ? 'w-4 h-4 text-[#06B6D4]' : 'w-4 h-4 text-[#A855F7]'} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#F3F4F6] truncate">{file.name}</p>
+                          <p className="text-xs text-[#A1A1B8] tabular-nums">
+                            {file.extension} · {formatBytes(file.size)} · SHA-256 {file.integrityRoot}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Card>
 
           <Card className="space-y-4">
@@ -353,7 +320,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
                 <Input
                   type="email"
                   aria-label="Recipient email address"
-                  placeholder="Enter email (e.g. aarav.kulkarni@cryptovault.io)"
+                  placeholder="Enter registered or external email..."
                   value={emailInput}
                   onChange={(e) => {
                     setEmailInput(e.target.value);
@@ -372,6 +339,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
               <Button
                 variant="cyan"
                 size="md"
+                loading={isLookingUp}
                 onClick={handleAddEmail}
                 leftIcon={<SearchCheck className="w-4 h-4" />}
               >
@@ -382,7 +350,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
             <div className="space-y-2.5 pt-1">
               {recipients.length === 0 ? (
                 <div className="p-4 rounded-[12px] bg-[#1B1C2E]/60 border border-[rgba(168,85,247,0.14)] text-xs text-[#A1A1B8] text-center">
-                  No recipient emails added yet. Enter an email above to verify its Public Key.
+                  No recipient emails added yet. Enter an email above to verify its Public Key in MongoDB.
                 </div>
               ) : (
                 recipients.map((rec) => (
@@ -391,9 +359,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
                     className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                        {rec.email}
-                      </p>
+                      <p className="text-sm font-medium text-[#F3F4F6] truncate">{rec.email}</p>
                       <p className="text-xs font-mono-tabular flex items-center gap-1.5">
                         {rec.registered ? (
                           <>
@@ -406,7 +372,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
                           <>
                             <AlertCircle className="w-3.5 h-3.5 text-[#A855F7] shrink-0" />
                             <span className="text-[#A855F7]">
-                              Unregistered Email · Will send key-setup invite
+                              Unregistered Email · Will activate when user registers
                             </span>
                           </>
                         )}
@@ -430,18 +396,14 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
         <div className="lg:col-span-5">
           <Card selected className="space-y-5">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F4F6]">
-                3. Email Invitation & Security Rules
-              </h2>
+              <h2 className="text-base font-semibold text-[#F3F4F6]">3. Email Invitation & Security Rules</h2>
               <p className="text-xs text-[#A1A1B8]">
                 Configure how recipients receive and verify this encrypted file.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#A1A1B8]">
-                Permission Granted via Email
-              </label>
+              <label className="block text-xs font-medium text-[#A1A1B8]">Permission Granted via Email</label>
               <div className="grid grid-cols-1 gap-2">
                 {Object.keys(PERMISSION_LABELS).map((key) => {
                   const active = permission === key;
@@ -464,6 +426,15 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
               </div>
             </div>
 
+            {permission === 'time_limited' && (
+              <Input
+                type="date"
+                label="Expiration Date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+              />
+            )}
+
             <Input
               label="Optional Message to Recipients"
               placeholder="e.g., Please verify SHA-256 hash before downloading."
@@ -477,11 +448,9 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
               className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3 text-left"
             >
               <div>
-                <p className="text-sm font-medium text-[#F3F4F6]">
-                  Include Blockchain Verification Proof
-                </p>
+                <p className="text-sm font-medium text-[#F3F4F6]">Include Blockchain Verification Proof</p>
                 <p className="text-xs text-[#A1A1B8]">
-                  Attaches SHA-256 digest & smart contract reference to email.
+                  Attaches SHA-256 digest &amp; smart contract reference to email.
                 </p>
               </div>
               <span
@@ -500,14 +469,12 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#A1A1B8]">Selected File</span>
                 <span className="font-medium text-[#F3F4F6] truncate max-w-[200px]">
-                  {selectedFile.fileName}
+                  {selectedFile ? selectedFile.name : 'None'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#A1A1B8]">Recipients Queued</span>
-                <span className="font-medium text-[#06B6D4] tabular-nums">
-                  {recipients.length} email(s)
-                </span>
+                <span className="font-medium text-[#06B6D4] tabular-nums">{recipients.length} email(s)</span>
               </div>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[#A1A1B8]">Plaintext Passkey Exposure</span>
@@ -523,6 +490,7 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
               variant="primary"
               size="lg"
               loading={isSending}
+              disabled={!selectedFile || recipients.length === 0}
               leftIcon={<Send className="w-4 h-4" />}
               className="w-full"
             >
@@ -535,19 +503,28 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-[#F3F4F6]">
-              Sent Email Invitations
-            </h2>
+            <h2 className="text-lg font-semibold text-[#F3F4F6]">Sent Email Invitations</h2>
             <p className="text-xs text-[#A1A1B8]">
               Track RSA-OAEP key-wrapped deliveries and pending external invitations.
             </p>
           </div>
-          <span className="text-xs text-[#A1A1B8] tabular-nums">
-            {history.length} dispatches
-          </span>
+          <span className="text-xs text-[#A1A1B8] tabular-nums">{history.length} dispatch(es)</span>
         </div>
 
-        <Table columns={columns} data={history} rowKey={(row) => row.id} />
+        <Table
+          columns={columns}
+          data={history}
+          rowKey={(row) => row.id}
+          emptyState={
+            <Card className="text-center py-10 space-y-2">
+              <MailPlus className="w-7 h-7 text-[#A855F7] mx-auto" />
+              <p className="text-sm font-medium text-[#F3F4F6]">No email shares sent yet</p>
+              <p className="text-xs text-[#A1A1B8]">
+                Add a recipient email above and send your first encrypted invitation.
+              </p>
+            </Card>
+          }
+        />
       </section>
 
       <Modal
@@ -555,24 +532,26 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
         onClose={() => setReceiptModalRecords(null)}
         title="Encrypted Email Invitations Sent"
         subtitle={
-          receiptModalRecords
-            ? `${receiptModalRecords.length} recipient(s) processed for ${selectedFile.fileName}`
+          receiptModalRecords && selectedFile
+            ? `${receiptModalRecords.length} recipient(s) processed for ${selectedFile.name}`
             : undefined
         }
-        footer={
-          <Button variant="primary" onClick={() => setReceiptModalRecords(null)}>
-            Done
-          </Button>
-        }
+        footer={<Button variant="primary" onClick={() => setReceiptModalRecords(null)}>Done</Button>}
       >
         {receiptModalRecords && (
           <div className="space-y-4">
             <div className="flex items-start gap-3 p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(6,182,212,0.35)]">
               <KeyRound className="w-5 h-5 text-[#06B6D4] shrink-0 mt-0.5" />
               <p className="text-xs text-[#A1A1B8] leading-relaxed">
-                Registered CryptoVault recipients received their RSA-OAEP wrapped AES key immediately. Unregistered recipients received a secure onboarding link to generate their key pair first.
+                Share permissions are saved in MongoDB. Registered recipients can view the file immediately in Shared with Me.
               </p>
             </div>
+
+            {emailWarning && (
+              <div className="p-3 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.35)] text-xs text-[#A1A1B8]">
+                Note: Share grant saved in database, but SMTP email delivery reported: {emailWarning}
+              </div>
+            )}
 
             <div className="space-y-2.5">
               {receiptModalRecords.map((rec) => (
@@ -581,13 +560,9 @@ export function ShareWithEmailPage({ isRefreshing = false }) {
                   className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-0.5">
-                    <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                      {rec.recipientEmail}
-                    </p>
+                    <p className="text-sm font-medium text-[#F3F4F6] truncate">{rec.recipientEmail}</p>
                     <p className="text-xs text-[#06B6D4]">{rec.keyStatus}</p>
-                    <p className="text-[11px] font-mono-tabular text-[#A1A1B8]">
-                      Receipt: {rec.receiptHash}
-                    </p>
+                    <p className="text-[11px] font-mono-tabular text-[#A1A1B8]">Receipt: {rec.receiptHash}</p>
                   </div>
                   <button
                     type="button"

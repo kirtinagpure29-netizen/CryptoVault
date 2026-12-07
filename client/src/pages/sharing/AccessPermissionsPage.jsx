@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
   SlidersHorizontal,
@@ -18,61 +18,7 @@ import {
   PageHeader,
   Table,
 } from '../../components/ui';
-
-const INITIAL_RULES = [
-  {
-    id: 'perm-501',
-    fileName: 'Q4_Financial_Audit_Report.pdf',
-    driveFileId: '1BxiMVs0...qptlbs',
-    recipientName: 'Aarav Kulkarni',
-    recipientEmail: 'aarav.kulkarni@cryptovault.io',
-    permission: 'download_decrypt',
-    expiresAt: null,
-    downloadsUsed: 1,
-    maxDownloads: 5,
-    requireChainVerification: true,
-    updatedAt: '2026-12-03 19:05',
-  },
-  {
-    id: 'perm-502',
-    fileName: 'SmartContract_Deployment_Keys.docx',
-    driveFileId: '1H9kLmP4...D5fGhJ',
-    recipientName: 'Sneha Deshmukh',
-    recipientEmail: 'sneha.deshmukh@cryptovault.io',
-    permission: 'time_limited',
-    expiresAt: '2026-12-10',
-    downloadsUsed: 0,
-    maxDownloads: 2,
-    requireChainVerification: true,
-    updatedAt: '2026-12-03 16:12',
-  },
-  {
-    id: 'perm-503',
-    fileName: 'Patient_Consent_Scan_04.png',
-    driveFileId: '1MnO8pQr...IjK9Lm',
-    recipientName: 'Rohan Patil',
-    recipientEmail: 'rohan.patil@cryptovault.io',
-    permission: 'view_verify',
-    expiresAt: null,
-    downloadsUsed: 0,
-    maxDownloads: 1,
-    requireChainVerification: true,
-    updatedAt: '2026-12-02 22:10',
-  },
-  {
-    id: 'perm-504',
-    fileName: 'Architecture_Diagrams_Bundle.zip',
-    driveFileId: '1QpR7xYz...C6fB0K',
-    recipientName: 'Meera Joshi',
-    recipientEmail: 'meera.joshi@cryptovault.io',
-    permission: 'download_decrypt',
-    expiresAt: null,
-    downloadsUsed: 2,
-    maxDownloads: null,
-    requireChainVerification: false,
-    updatedAt: '2026-12-01 14:40',
-  },
-];
+import { shareApi } from '../../services/api.js';
 
 const PERMISSION_META = {
   download_decrypt: {
@@ -93,16 +39,36 @@ const PERMISSION_META = {
 };
 
 export function AccessPermissionsPage({ isRefreshing = false }) {
-  const [rules, setRules] = useState(INITIAL_RULES);
+  const [rules, setRules] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all');
 
   const [editingRule, setEditingRule] = useState(null);
   const [draftPermission, setDraftPermission] = useState('download_decrypt');
-  const [draftExpiry, setDraftExpiry] = useState('2026-12-20');
-  const [draftMaxDownloads, setDraftMaxDownloads] = useState('5');
+  const [draftExpiry, setDraftExpiry] = useState(
+    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+  );
+  const [draftMaxDownloads, setDraftMaxDownloads] = useState('unlimited');
   const [draftRequireChain, setDraftRequireChain] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState(null);
+
+  const loadRules = async () => {
+    setLoading(true);
+    try {
+      const data = await shareApi.listSharedByMe();
+      setRules((data.shares || []).filter((s) => s.status !== 'revoked'));
+    } catch {
+      setRules([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRules();
+  }, []);
 
   const stats = useMemo(() => {
     const total = rules.length;
@@ -128,44 +94,34 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
   const openEditModal = (rule) => {
     setEditingRule(rule);
     setDraftPermission(rule.permission);
-    setDraftExpiry(rule.expiresAt ?? '2026-12-20');
+    setDraftExpiry(rule.expiresAt ?? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
     setDraftMaxDownloads(rule.maxDownloads === null ? 'unlimited' : String(rule.maxDownloads));
-    setDraftRequireChain(rule.requireChainVerification);
+    setDraftRequireChain(Boolean(rule.requireChainVerification));
   };
 
-  const handleSaveRule = (e) => {
+  const handleSaveRule = async (e) => {
     e.preventDefault();
     if (!editingRule) return;
 
-    const now = new Date();
-    const formattedTime = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-      2,
-      '0'
-    )}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(
-      2,
-      '0'
-    )}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setIsSaving(true);
+    try {
+      const parsedMax = draftMaxDownloads === 'unlimited' ? null : Number(draftMaxDownloads);
+      const res = await shareApi.updatePermissions(editingRule.id, {
+        permission: draftPermission,
+        expiresAt: draftPermission === 'time_limited' ? draftExpiry : null,
+        maxDownloads: parsedMax,
+        requireChainVerification: draftRequireChain,
+      });
 
-    const parsedMax = draftMaxDownloads === 'unlimited' ? null : Number(draftMaxDownloads);
-
-    setRules((prev) =>
-      prev.map((r) =>
-        r.id === editingRule.id
-          ? {
-              ...r,
-              permission: draftPermission,
-              expiresAt: draftPermission === 'time_limited' ? draftExpiry : null,
-              maxDownloads: parsedMax,
-              requireChainVerification: draftRequireChain,
-              updatedAt: formattedTime,
-            }
-          : r
-      )
-    );
-
-    setSavedMessage(`Updated policy for ${editingRule.recipientName}`);
-    setEditingRule(null);
-    window.setTimeout(() => setSavedMessage(null), 2600);
+      if (res?.share) {
+        setRules((prev) => prev.map((r) => (r.id === res.share.id ? res.share : r)));
+        setSavedMessage(`Updated policy for ${editingRule.recipientName}`);
+        window.setTimeout(() => setSavedMessage(null), 2600);
+      }
+      setEditingRule(null);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const columns = [
@@ -193,7 +149,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
       key: 'permission',
       header: 'Access Level',
       render: (row) => {
-        const meta = PERMISSION_META[row.permission];
+        const meta = PERMISSION_META[row.permission] || PERMISSION_META.download_decrypt;
         return (
           <div className="whitespace-nowrap">
             <span className={`text-xs font-medium ${meta.colorClass}`}>{meta.label}</span>
@@ -240,7 +196,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
     },
   ];
 
-  if (isRefreshing) {
+  if (isRefreshing || loading) {
     return (
       <div className="space-y-6">
         <PageHeader
@@ -283,13 +239,11 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Download & Decrypt</span>
+            <span className="text-xs font-medium text-[#A1A1B8]">Download &amp; Decrypt</span>
             <Download className="w-4 h-4 text-[#06B6D4]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {stats.downloadAllowed} Grants
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.downloadAllowed} Grants</p>
             <p className="mt-1 text-xs text-[#A1A1B8]">Full local decryption permitted</p>
           </div>
         </Card>
@@ -300,9 +254,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
             <Clock className="w-4 h-4 text-[#D946EF]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {stats.timeLimited} Grants
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.timeLimited} Grants</p>
             <p className="mt-1 text-xs text-[#A1A1B8]">Auto-expiring access windows</p>
           </div>
         </Card>
@@ -374,22 +326,28 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         emptyState={
           <Card className="text-center py-12 space-y-3">
             <Eye className="w-8 h-8 text-[#A855F7] mx-auto" />
-            <h2 className="text-base font-semibold text-[#F3F4F6]">No matching permission rules</h2>
+            <h2 className="text-base font-semibold text-[#F3F4F6]">
+              {rules.length === 0 ? 'No active share rules yet' : 'No matching permission rules'}
+            </h2>
             <p className="text-sm text-[#A1A1B8]">
-              Clear your search or switch filter tabs to view all active access policies.
+              {rules.length === 0
+                ? 'Share a file first to configure recipient permissions and download quotas.'
+                : 'Clear your search or switch filter tabs to view all active access policies.'}
             </p>
-            <div className="pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setFilterType('all');
-                }}
-              >
-                Reset Filters
-              </Button>
-            </div>
+            {rules.length > 0 && (
+              <div className="pt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilterType('all');
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </div>
+            )}
           </Card>
         }
       />
@@ -404,7 +362,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
             <Button variant="secondary" onClick={() => setEditingRule(null)}>
               Cancel
             </Button>
-            <Button type="submit" form="edit-permission-form" variant="primary">
+            <Button type="submit" form="edit-permission-form" variant="primary" loading={isSaving}>
               Save Policy
             </Button>
           </>
@@ -482,9 +440,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
               className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3 text-left"
             >
               <div>
-                <p className="text-sm font-medium text-[#F3F4F6]">
-                  Enforce Blockchain SHA-256 Verification
-                </p>
+                <p className="text-sm font-medium text-[#F3F4F6]">Enforce Blockchain SHA-256 Verification</p>
                 <p className="text-xs text-[#A1A1B8]">
                   Block download unless decrypted file matches smart contract hash.
                 </p>

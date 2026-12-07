@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Send,
   Users,
@@ -20,94 +20,7 @@ import {
   PageHeader,
   Table,
 } from '../../components/ui';
-
-const INITIAL_OUTGOING_SHARES = [
-  {
-    id: 'out-701',
-    fileName: 'Q4_Financial_Audit_Report.pdf',
-    extension: 'PDF',
-    sizeLabel: '4.60 MB',
-    driveFileId: '1BxiMVs0...qptlbs',
-    sha256Hash: '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
-    recipientName: 'Aarav Kulkarni',
-    recipientEmail: 'aarav.kulkarni@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:9B:4F:11:A2:88:C0:4E:D7',
-    wrappedAesKeyPreview: '0x7c9e41b0a8...d32f9a10e4',
-    permission: 'download_decrypt',
-    sharedAt: '2026-12-03 19:05',
-    expiresAt: null,
-    downloadsCount: 2,
-    status: 'active',
-  },
-  {
-    id: 'out-702',
-    fileName: 'SmartContract_Deployment_Keys.docx',
-    extension: 'DOCX',
-    sizeLabel: '1.19 MB',
-    driveFileId: '1H9kLmP4...D5fGhJ',
-    sha256Hash: '2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae',
-    recipientName: 'Sneha Deshmukh',
-    recipientEmail: 'sneha.deshmukh@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:3E:8D:72:F1:09:B4:6A:1C',
-    wrappedAesKeyPreview: '0x41a0d882f9...91c34b77a2',
-    permission: 'time_limited',
-    sharedAt: '2026-12-03 16:12',
-    expiresAt: '2026-12-10',
-    downloadsCount: 1,
-    status: 'active',
-  },
-  {
-    id: 'out-703',
-    fileName: 'Patient_Consent_Scan_04.png',
-    extension: 'PNG',
-    sizeLabel: '3.04 MB',
-    driveFileId: '1MnO8pQr...IjK9Lm',
-    sha256Hash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b',
-    recipientName: 'Rohan Patil',
-    recipientEmail: 'rohan.patil@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:C4:19:50:D8:22:7F:9A:03',
-    wrappedAesKeyPreview: '0x99f20c14b2...31a8d770c1',
-    permission: 'view_verify',
-    sharedAt: '2026-12-02 22:10',
-    expiresAt: null,
-    downloadsCount: 0,
-    status: 'active',
-  },
-  {
-    id: 'out-704',
-    fileName: 'Board_Presentation_V2.pptx',
-    extension: 'PPTX',
-    sizeLabel: '8.98 MB',
-    driveFileId: '1XyZ2aBc...RsT3uVw',
-    sha256Hash: 'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
-    recipientName: 'Meera Joshi',
-    recipientEmail: 'meera.joshi@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:7A:02:E6:44:15:8B:3D:F9',
-    wrappedAesKeyPreview: '0x22c81f90e3...88b4a102f7',
-    permission: 'time_limited',
-    sharedAt: '2026-11-28 11:45',
-    expiresAt: '2026-12-01',
-    downloadsCount: 3,
-    status: 'expired',
-  },
-  {
-    id: 'out-705',
-    fileName: 'Legacy_Keystore_Backup.zip',
-    extension: 'ZIP',
-    sizeLabel: '12.40 MB',
-    driveFileId: '1AbC9dEf...UvW8xYz',
-    sha256Hash: 'e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683',
-    recipientName: 'External Reviewer',
-    recipientEmail: 'reviewer@partneraudit.org',
-    recipientKeyFingerprint: 'SHA256:55:A1:70:C3:11:9E:2B:84',
-    wrappedAesKeyPreview: '0x60e4a912d8...44c1b390e2',
-    permission: 'download_decrypt',
-    sharedAt: '2026-11-25 17:30',
-    expiresAt: null,
-    downloadsCount: 1,
-    status: 'revoked',
-  },
-];
+import { shareApi } from '../../services/api.js';
 
 const PERMISSION_LABELS = {
   download_decrypt: 'Download & Decrypt',
@@ -134,12 +47,29 @@ const STATUS_META = {
 };
 
 export function SharedByMePage({ isRefreshing = false }) {
-  const [shares, setShares] = useState(INITIAL_OUTGOING_SHARES);
+  const [shares, setShares] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortBy, setSortBy] = useState('newest');
   const [selectedShare, setSelectedShare] = useState(null);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  const loadShares = async () => {
+    setLoading(true);
+    try {
+      const data = await shareApi.listSharedByMe();
+      setShares(data.shares || []);
+    } catch {
+      setShares([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadShares();
+  }, []);
 
   const metrics = useMemo(() => {
     const total = shares.length;
@@ -168,13 +98,12 @@ export function SharedByMePage({ isRefreshing = false }) {
     });
   }, [shares, searchQuery, statusFilter, sortBy]);
 
-  const handleQuickRevoke = (id) => {
-    setShares((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'revoked' } : item))
-    );
-    setSelectedShare((prev) =>
-      prev && prev.id === id ? { ...prev, status: 'revoked' } : prev
-    );
+  const handleQuickRevoke = async (id) => {
+    const res = await shareApi.revokeShare(id, 'Revoked from Shared by Me');
+    if (res?.share) {
+      setShares((prev) => prev.map((item) => (item.id === id ? res.share : item)));
+      setSelectedShare(res.share);
+    }
   };
 
   const handleCopy = async (value) => {
@@ -215,7 +144,9 @@ export function SharedByMePage({ isRefreshing = false }) {
       header: 'Permission & Downloads',
       render: (row) => (
         <div className="whitespace-nowrap">
-          <p className="text-xs font-medium text-[#F3F4F6]">{PERMISSION_LABELS[row.permission]}</p>
+          <p className="text-xs font-medium text-[#F3F4F6]">
+            {PERMISSION_LABELS[row.permission] || row.permission}
+          </p>
           <p className="text-xs text-[#A1A1B8] tabular-nums">
             {row.downloadsCount} retrieval(s)
             {row.expiresAt ? ` · Exp ${row.expiresAt}` : ''}
@@ -227,7 +158,7 @@ export function SharedByMePage({ isRefreshing = false }) {
       key: 'status',
       header: 'Grant Status',
       render: (row) => {
-        const meta = STATUS_META[row.status];
+        const meta = STATUS_META[row.status] || STATUS_META.active;
         return (
           <span
             className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${meta.colorClass}`}
@@ -258,7 +189,7 @@ export function SharedByMePage({ isRefreshing = false }) {
     },
   ];
 
-  if (isRefreshing) {
+  if (isRefreshing || loading) {
     return (
       <div className="space-y-6">
         <PageHeader
@@ -308,9 +239,7 @@ export function SharedByMePage({ isRefreshing = false }) {
             <Users className="w-4 h-4 text-[#D946EF]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.uniqueRecipients} Users
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.uniqueRecipients} Users</p>
             <p className="mt-1 text-xs text-[#A1A1B8]">Verified via RSA-OAEP Public Keys</p>
           </div>
         </Card>
@@ -321,9 +250,7 @@ export function SharedByMePage({ isRefreshing = false }) {
             <UserX className="w-4 h-4 text-[#A855F7]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.revokedOrExpired} Closed
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revokedOrExpired} Closed</p>
             <p className="mt-1 text-xs text-[#A1A1B8]">Blocked from future retrieval</p>
           </div>
         </Card>
@@ -397,22 +324,28 @@ export function SharedByMePage({ isRefreshing = false }) {
         emptyState={
           <Card className="text-center py-12 space-y-3">
             <Send className="w-8 h-8 text-[#A855F7] mx-auto" />
-            <h2 className="text-base font-semibold text-[#F3F4F6]">No outgoing shares found</h2>
+            <h2 className="text-base font-semibold text-[#F3F4F6]">
+              {shares.length === 0 ? 'You have not shared any files yet' : 'No outgoing shares found'}
+            </h2>
             <p className="text-sm text-[#A1A1B8]">
-              Adjust your search or status filter to see all shared files.
+              {shares.length === 0
+                ? 'Go to Share File or Share with Email to share an encrypted file.'
+                : 'Adjust your search or status filter to see all shared files.'}
             </p>
-            <div className="pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setStatusFilter('all');
-                }}
-              >
-                Reset Filters
-              </Button>
-            </div>
+            {shares.length > 0 && (
+              <div className="pt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </div>
+            )}
           </Card>
         }
       />
@@ -422,9 +355,7 @@ export function SharedByMePage({ isRefreshing = false }) {
         onClose={() => setSelectedShare(null)}
         title={selectedShare?.fileName ?? 'Share Details'}
         subtitle={
-          selectedShare
-            ? `Shared with ${selectedShare.recipientName} · ${selectedShare.sharedAt}`
-            : undefined
+          selectedShare ? `Shared with ${selectedShare.recipientName} · ${selectedShare.sharedAt}` : undefined
         }
         footer={
           selectedShare && (
@@ -454,12 +385,12 @@ export function SharedByMePage({ isRefreshing = false }) {
                 <p className="text-xs text-[#A1A1B8]">{selectedShare.recipientEmail}</p>
               </div>
               <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-                <p className="text-xs text-[#A1A1B8]">Permission & Status</p>
+                <p className="text-xs text-[#A1A1B8]">Permission &amp; Status</p>
                 <p className="mt-1 font-medium text-[#F3F4F6]">
-                  {PERMISSION_LABELS[selectedShare.permission]}
+                  {PERMISSION_LABELS[selectedShare.permission] || selectedShare.permission}
                 </p>
                 <p className="text-xs text-[#06B6D4]">
-                  {STATUS_META[selectedShare.status].label} · {selectedShare.downloadsCount} retrieval(s)
+                  {STATUS_META[selectedShare.status]?.label} · {selectedShare.downloadsCount} retrieval(s)
                 </p>
               </div>
             </div>

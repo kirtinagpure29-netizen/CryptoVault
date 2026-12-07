@@ -116,3 +116,53 @@ export const fileApi = {
     window.URL.revokeObjectURL(url);
   },
 };
+
+export const shareApi = {
+  getContext: () => request('/api/shares/context'),
+  lookupEmail: (email) =>
+    request(`/api/shares/lookup-email?email=${encodeURIComponent(email)}`),
+  createShare: (body) =>
+    request('/api/shares', { method: 'POST', body: JSON.stringify(body) }),
+  sendEmailShares: (body) =>
+    request('/api/shares/email', { method: 'POST', body: JSON.stringify(body) }),
+  listSharedByMe: (channel) =>
+    request(channel ? `/api/shares/by-me?channel=${encodeURIComponent(channel)}` : '/api/shares/by-me'),
+  listSharedWithMe: () => request('/api/shares/with-me'),
+  updatePermissions: (id, body) =>
+    request(`/api/shares/${encodeURIComponent(id)}/permissions`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  revokeShare: (id, reason = '') =>
+    request(`/api/shares/${encodeURIComponent(id)}/revoke`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  bulkRevoke: (ids, reason = '') =>
+    request('/api/shares/bulk-revoke', {
+      method: 'POST',
+      body: JSON.stringify({ ids, reason }),
+    }),
+  verifySharedFile: (id) =>
+    request(`/api/shares/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
+  unwrapSharedFile: (id) =>
+    request(`/api/shares/${encodeURIComponent(id)}/unwrap`, { method: 'POST' }),
+  getHistory: () => request('/api/shares/history'),
+  downloadSharedFile: async (id, fileName) => {
+    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    const res = await fetch(`/api/shares/${encodeURIComponent(id)}/download`, { headers });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Shared download failed');
+    }
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'cryptovault-shared-file';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+};
