@@ -53,9 +53,19 @@ export default function App() {
     }
   };
 
+  const initialViewParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('view')
+      : null;
+
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [publicView, setPublicView] = useState('landing');
+  const [publicView, setPublicView] = useState(
+    initialViewParam === 'shared-with-me' ? 'auth' : 'landing'
+  );
   const [authView, setAuthView] = useState('login');
+  const [postLoginPage, setPostLoginPage] = useState(
+    initialViewParam === 'shared-with-me' ? 'shared-with-me' : 'dashboard'
+  );
   const [hasUsers, setHasUsers] = useState(false);
   const [pendingEmail, setPendingEmail] = useState('');
   const [previewOtp, setPreviewOtp] = useState('');
@@ -157,7 +167,10 @@ export default function App() {
     setAuthToken(token);
     setUser(authedUser);
     setIsAuthenticated(true);
-    setActivePage('dashboard');
+    setActivePage(postLoginPage || 'dashboard');
+    if (window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
     await loadDashboard();
   };
 
@@ -185,6 +198,7 @@ export default function App() {
     setUser(null);
     setSessions([]);
     setActivities([]);
+    setPostLoginPage('dashboard');
     setPublicView('landing');
     setAuthView('login');
     setMobileMenuOpen(false);
@@ -306,6 +320,7 @@ export default function App() {
                 clearAuthToken();
                 setIsAuthenticated(false);
                 setUser(null);
+                setPostLoginPage('dashboard');
                 setPublicView('landing');
                 setAuthView('login');
                 refreshBootstrapStatus();
@@ -383,8 +398,12 @@ export default function App() {
           )}
 
           {/* Member 3 Secure File Sharing Module */}
-          {activePage === 'share-file' && <ShareFilePage isRefreshing={false} />}
-          {activePage === 'share-with-email' && <ShareWithEmailPage isRefreshing={false} />}
+          {activePage === 'share-file' && (
+            <ShareFilePage files={vaultFiles} onNavigate={setActivePage} isRefreshing={false} />
+          )}
+          {activePage === 'share-with-email' && (
+            <ShareWithEmailPage files={vaultFiles} onNavigate={setActivePage} isRefreshing={false} />
+          )}
           {activePage === 'access-permissions' && <AccessPermissionsPage isRefreshing={false} />}
           {activePage === 'shared-by-me' && <SharedByMePage isRefreshing={false} />}
           {activePage === 'shared-with-me' && <SharedWithMePage isRefreshing={false} />}

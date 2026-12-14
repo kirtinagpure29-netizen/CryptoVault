@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   UserX,
   ShieldCheck,
@@ -19,91 +19,7 @@ import {
   PageHeader,
   Table,
 } from '../../components/ui';
-
-const INITIAL_REVOCABLE_GRANTS = [
-  {
-    id: 'rev-101',
-    fileName: 'Q4_Financial_Audit_Report.pdf',
-    extension: 'PDF',
-    driveFileId: '1BxiMVs0...qptlbs',
-    sha256Hash:
-      '8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
-    recipientName: 'Aarav Kulkarni',
-    recipientEmail: 'aarav.kulkarni@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:9B:4F:11:A2:88:C0:4E:D7',
-    wrappedAesKeyPreview: '0x7c9e41b0a8...d32f9a10e4',
-    permission: 'download_decrypt',
-    sharedAt: '2026-12-03 19:05',
-    downloadsCount: 2,
-    status: 'active',
-  },
-  {
-    id: 'rev-102',
-    fileName: 'SmartContract_Deployment_Keys.docx',
-    extension: 'DOCX',
-    driveFileId: '1H9kLmP4...D5fGhJ',
-    sha256Hash:
-      '2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae',
-    recipientName: 'Sneha Deshmukh',
-    recipientEmail: 'sneha.deshmukh@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:3E:8D:72:F1:09:B4:6A:1C',
-    wrappedAesKeyPreview: '0x41a0d882f9...91c34b77a2',
-    permission: 'time_limited',
-    sharedAt: '2026-12-03 16:12',
-    downloadsCount: 1,
-    status: 'active',
-  },
-  {
-    id: 'rev-103',
-    fileName: 'Patient_Consent_Scan_04.png',
-    extension: 'PNG',
-    driveFileId: '1MnO8pQr...IjK9Lm',
-    sha256Hash:
-      '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b',
-    recipientName: 'Rohan Patil',
-    recipientEmail: 'rohan.patil@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:C4:19:50:D8:22:7F:9A:03',
-    wrappedAesKeyPreview: '0x99f20c14b2...31a8d770c1',
-    permission: 'view_verify',
-    sharedAt: '2026-12-02 22:10',
-    downloadsCount: 0,
-    status: 'active',
-  },
-  {
-    id: 'rev-104',
-    fileName: 'Board_Presentation_V2.pptx',
-    extension: 'PPTX',
-    driveFileId: '1XyZ2aBc...RsT3uVw',
-    sha256Hash:
-      'ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d',
-    recipientName: 'Meera Joshi',
-    recipientEmail: 'meera.joshi@cryptovault.io',
-    recipientKeyFingerprint: 'SHA256:7A:02:E6:44:15:8B:3D:F9',
-    wrappedAesKeyPreview: '0x22c81f90e3...88b4a102f7',
-    permission: 'download_decrypt',
-    sharedAt: '2026-12-01 09:30',
-    downloadsCount: 1,
-    status: 'active',
-  },
-  {
-    id: 'rev-105',
-    fileName: 'Legacy_Keystore_Backup.zip',
-    extension: 'ZIP',
-    driveFileId: '1AbC9dEf...UvW8xYz',
-    sha256Hash:
-      'e7f6c011776e8db7cd330b54174fd76f7d0216b612387a5ffcfb81e6f0919683',
-    recipientName: 'External Reviewer',
-    recipientEmail: 'reviewer@partneraudit.org',
-    recipientKeyFingerprint: 'SHA256:55:A1:70:C3:11:9E:2B:84',
-    wrappedAesKeyPreview: '0x60e4a912d8...44c1b390e2',
-    permission: 'download_decrypt',
-    sharedAt: '2026-11-25 17:30',
-    downloadsCount: 1,
-    status: 'revoked',
-    revokedAt: '2026-12-02 18:03',
-    revocationReason: 'External audit engagement completed',
-  },
-];
+import { shareApi } from '../../services/api.js';
 
 const PERMISSION_LABELS = {
   download_decrypt: 'Download & Decrypt',
@@ -112,7 +28,8 @@ const PERMISSION_LABELS = {
 };
 
 export const RevokeAccessPage = ({ isRefreshing = false }) => {
-  const [grants, setGrants] = useState(INITIAL_REVOCABLE_GRANTS);
+  const [grants, setGrants] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedIds, setSelectedIds] = useState([]);
@@ -120,7 +37,24 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
   const [inspectGrant, setInspectGrant] = useState(null);
   const [reason, setReason] = useState('');
   const [ackChecked, setAckChecked] = useState(false);
+  const [isRevoking, setIsRevoking] = useState(false);
   const [bannerMessage, setBannerMessage] = useState(null);
+
+  const loadGrants = async () => {
+    setLoading(true);
+    try {
+      const data = await shareApi.listSharedByMe();
+      setGrants(data.shares || []);
+    } catch {
+      setGrants([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadGrants();
+  }, []);
 
   const metrics = useMemo(() => {
     const active = grants.filter((g) => g.status === 'active').length;
@@ -154,32 +88,30 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
     setAckChecked(false);
   };
 
-  const handleConfirmRevoke = () => {
+  const handleConfirmRevoke = async () => {
     if (confirmTargets.length === 0 || !ackChecked) return;
-    const targetIdSet = new Set(confirmTargets.map((item) => item.id));
-    const nowLabel = '2026-12-04 19:20';
-    const cleanReason =
-      reason.trim() || 'Revoked manually from Member 3 ACL console';
+    setIsRevoking(true);
+    try {
+      const cleanReason = reason.trim() || 'Revoked manually from Member 3 ACL console';
+      const ids = confirmTargets.map((item) => item.id);
+      if (ids.length === 1) {
+        await shareApi.revokeShare(ids[0], cleanReason);
+      } else {
+        await shareApi.bulkRevoke(ids, cleanReason);
+      }
 
-    setGrants((prev) =>
-      prev.map((item) =>
-        targetIdSet.has(item.id)
-          ? {
-              ...item,
-              status: 'revoked',
-              revokedAt: nowLabel,
-              revocationReason: cleanReason,
-            }
-          : item
-      )
-    );
-    setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
-    setBannerMessage(
-      `Revoked ${confirmTargets.length} key-wrapped grant(s). Wrapped AES keys invalidated and future Drive retrieval blocked.`
-    );
-    setConfirmTargets([]);
-    setReason('');
-    setAckChecked(false);
+      await loadGrants();
+      const targetIdSet = new Set(ids);
+      setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
+      setBannerMessage(
+        `Revoked ${confirmTargets.length} key-wrapped grant(s). Wrapped AES keys invalidated and future retrieval blocked.`
+      );
+      setConfirmTargets([]);
+      setReason('');
+      setAckChecked(false);
+    } finally {
+      setIsRevoking(false);
+    }
   };
 
   const columns = [
@@ -187,7 +119,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       key: 'select',
       header: 'Select',
       render: (row) => {
-        const disabled = row.status === 'revoked';
+        const disabled = row.status !== 'active';
         const checked = selectedIds.includes(row.id);
         return (
           <input
@@ -207,9 +139,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       header: 'Encrypted File',
       render: (row) => (
         <div className="min-w-[185px]">
-          <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">
-            {row.fileName}
-          </p>
+          <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
           <p className="text-xs text-[#A1A1B8] font-mono-tabular">
             {row.extension} · Drive {row.driveFileId}
           </p>
@@ -232,7 +162,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       render: (row) => (
         <div className="whitespace-nowrap">
           <p className="text-xs font-medium text-[#F3F4F6]">
-            {PERMISSION_LABELS[row.permission]}
+            {PERMISSION_LABELS[row.permission] || row.permission}
           </p>
           <p className="text-xs text-[#A1A1B8] tabular-nums">
             {row.downloadsCount} retrieval(s) · Shared {row.sharedAt}
@@ -253,13 +183,9 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <div className="space-y-0.5 whitespace-nowrap">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F87171]">
               <UserX className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
-              <span>Revoked</span>
+              <span>{row.status === 'expired' ? 'Expired' : 'Revoked'}</span>
             </span>
-            {row.revokedAt && (
-              <p className="text-xs text-[#A1A1B8] tabular-nums">
-                {row.revokedAt}
-              </p>
-            )}
+            {row.revokedAt && <p className="text-xs text-[#A1A1B8] tabular-nums">{row.revokedAt}</p>}
           </div>
         ),
     },
@@ -296,7 +222,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
     },
   ];
 
-  if (isRefreshing) {
+  if (isRefreshing || loading) {
     return (
       <div className="space-y-6">
         <PageHeader
@@ -344,69 +270,45 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">
-              Active Grants
-            </span>
+            <span className="text-xs font-medium text-[#A1A1B8]">Active Grants</span>
             <ShieldCheck className="w-4 h-4 text-[#06B6D4]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.active} Active
-            </p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">
-              Eligible for immediate revocation
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.active} Active</p>
+            <p className="mt-1 text-xs text-[#A1A1B8]">Eligible for immediate revocation</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">
-              Revoked Grants
-            </span>
+            <span className="text-xs font-medium text-[#A1A1B8]">Revoked Grants</span>
             <UserX className="w-4 h-4 text-[#F87171]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.revoked} Revoked
-            </p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">
-              Wrapped keys invalidated
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revoked} Revoked</p>
+            <p className="mt-1 text-xs text-[#A1A1B8]">Wrapped keys invalidated</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">
-              Protected Files
-            </span>
+            <span className="text-xs font-medium text-[#A1A1B8]">Protected Files</span>
             <FileKey2 className="w-4 h-4 text-[#A855F7]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.uniqueFiles} Files
-            </p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">
-              Under Member 3 ACL control
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.uniqueFiles} Files</p>
+            <p className="mt-1 text-xs text-[#A1A1B8]">Under Member 3 ACL control</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">
-              Selected for Bulk Revoke
-            </span>
+            <span className="text-xs font-medium text-[#A1A1B8]">Selected for Bulk Revoke</span>
             <Lock className="w-4 h-4 text-[#D946EF]" />
           </div>
           <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {metrics.selected} Selected
-            </p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">
-              Use checkboxes for multi-revoke
-            </p>
+            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.selected} Selected</p>
+            <p className="mt-1 text-xs text-[#A1A1B8]">Use checkboxes for multi-revoke</p>
           </div>
         </Card>
       </section>
@@ -443,9 +345,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
                   onClick={() => setStatusFilter(tab.id)}
                   className={[
                     'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                    active
-                      ? 'cv-primary-gradient text-[#F3F4F6]'
-                      : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
+                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
                   ].join(' ')}
                 >
                   {tab.label}
@@ -471,23 +371,27 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <Card className="text-center py-12 space-y-3">
             <ShieldAlert className="w-8 h-8 text-[#A855F7] mx-auto" />
             <h2 className="text-base font-semibold text-[#F3F4F6]">
-              No matching grants found
+              {grants.length === 0 ? 'No shared grants to manage yet' : 'No matching grants found'}
             </h2>
             <p className="text-sm text-[#A1A1B8]">
-              Clear your search filter or switch back to All Grants.
+              {grants.length === 0
+                ? 'Once you share a file, active recipient grants will appear here for revocation.'
+                : 'Clear your search filter or switch back to All Grants.'}
             </p>
-            <div className="pt-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery('');
-                  setStatusFilter('all');
-                }}
-              >
-                Reset Filters
-              </Button>
-            </div>
+            {grants.length > 0 && (
+              <div className="pt-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('all');
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </div>
+            )}
           </Card>
         }
       />
@@ -503,14 +407,12 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         subtitle="Immediate wrapped AES key invalidation & Google Drive access block"
         footer={
           <>
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmTargets([])}
-            >
+            <Button variant="secondary" onClick={() => setConfirmTargets([])}>
               Cancel
             </Button>
             <Button
               variant="danger"
+              loading={isRevoking}
               disabled={!ackChecked}
               leftIcon={<UserX className="w-4 h-4" />}
               onClick={handleConfirmRevoke}
@@ -524,14 +426,9 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(248,113,113,0.35)] flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-[#F3F4F6]">
-                Cryptographic Revocation Scope
-              </p>
+              <p className="text-xs font-semibold text-[#F3F4F6]">Cryptographic Revocation Scope</p>
               <p className="text-xs text-[#A1A1B8] leading-relaxed">
-                This action invalidates the recipient&apos;s RSA-OAEP wrapped
-                AES-256-GCM key and blocks all future Google Drive retrieval.
-                Files already decrypted and saved locally prior to revocation
-                cannot be remotely erased.
+                This action invalidates the recipient&apos;s RSA-OAEP wrapped AES-256-GCM key and blocks all future retrieval. Files already decrypted and saved locally prior to revocation cannot be remotely erased.
               </p>
             </div>
           </div>
@@ -543,9 +440,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
                 className="p-3 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#F3F4F6] truncate">
-                    {target.fileName}
-                  </p>
+                  <p className="text-xs font-semibold text-[#F3F4F6] truncate">{target.fileName}</p>
                   <p className="text-xs text-[#A1A1B8] truncate">
                     {target.recipientName} · {target.recipientEmail}
                   </p>
@@ -572,8 +467,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
               className="mt-0.5 w-4 h-4 rounded accent-[#A855F7] shrink-0"
             />
             <span className="text-xs text-[#F3F4F6] leading-relaxed">
-              I confirm that these wrapped AES key grants should be invalidated
-              immediately and logged in Access History.
+              I confirm that these wrapped AES key grants should be invalidated immediately and logged in Access History.
             </span>
           </label>
         </div>
@@ -583,11 +477,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         isOpen={Boolean(inspectGrant)}
         onClose={() => setInspectGrant(null)}
         title={inspectGrant?.fileName ?? 'Revoked Grant Audit'}
-        subtitle={
-          inspectGrant
-            ? `Revoked on ${inspectGrant.revokedAt ?? 'N/A'}`
-            : undefined
-        }
+        subtitle={inspectGrant ? `Revoked on ${inspectGrant.revokedAt ?? 'N/A'}` : undefined}
         footer={
           <Button variant="secondary" onClick={() => setInspectGrant(null)}>
             Close
@@ -598,24 +488,17 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <div className="space-y-3 text-sm">
             <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
               <p className="text-xs text-[#A1A1B8]">Recipient</p>
-              <p className="mt-1 font-medium text-[#F3F4F6]">
-                {inspectGrant.recipientName}
-              </p>
-              <p className="text-xs text-[#A1A1B8]">
-                {inspectGrant.recipientEmail}
-              </p>
+              <p className="mt-1 font-medium text-[#F3F4F6]">{inspectGrant.recipientName}</p>
+              <p className="text-xs text-[#A1A1B8]">{inspectGrant.recipientEmail}</p>
             </div>
             <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(248,113,113,0.30)]">
               <p className="text-xs text-[#A1A1B8]">Revocation Audit Reason</p>
               <p className="mt-1 text-xs text-[#F3F4F6]">
-                {inspectGrant.revocationReason ??
-                  'Revoked by file owner via ACL'}
+                {inspectGrant.revocationReason ?? 'Revoked by file owner via ACL'}
               </p>
             </div>
             <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-              <p className="text-xs text-[#A1A1B8]">
-                Invalidated Wrapped Key Reference
-              </p>
+              <p className="text-xs text-[#A1A1B8]">Invalidated Wrapped Key Reference</p>
               <p className="mt-1 text-xs font-mono-tabular text-[#06B6D4]">
                 {inspectGrant.wrappedAesKeyPreview}
               </p>
