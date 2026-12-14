@@ -1,7 +1,7 @@
 import React from 'react';
-import { Menu, Search, UserCircle } from 'lucide-react';
+import { Menu, Search, UserCircle, X } from 'lucide-react';
 import { Button } from '../ui/Button.jsx';
-import { NAV_ITEMS, FILE_NAV_ITEMS } from './Sidebar.jsx';
+import { NAV_ITEMS, PRIMARY_SIDEBAR_ITEMS } from './Sidebar.jsx';
 
 const EXTRA_TITLES = {
   'file-details': 'File Details',
@@ -18,14 +18,15 @@ export function Navbar({
   onOpenMobileMenu,
   onNavigate,
 }) {
-  const currentItem = [...NAV_ITEMS, ...FILE_NAV_ITEMS].find(
-    (item) => item.id === activePage
+  const currentHub = PRIMARY_SIDEBAR_ITEMS.find((hub) =>
+    hub.matchPages.includes(activePage)
   );
+  const currentItem = NAV_ITEMS.find((item) => item.id === activePage);
   const pageTitle =
-    currentItem?.label || EXTRA_TITLES[activePage] || 'Main Dashboard';
+    currentItem?.label || EXTRA_TITLES[activePage] || 'Dashboard';
 
   return (
-    <header className="h-[68px] sticky top-0 z-20 glass-surface border-b border-[rgba(168,85,247,0.20)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+    <header className="h-[64px] sticky top-0 z-20 glass-surface border-b border-[rgba(168,85,247,0.18)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -38,14 +39,18 @@ export function Navbar({
 
         <div className="flex items-center gap-2 text-sm min-w-0">
           <span className="text-[#A1A1B8] hidden sm:inline whitespace-nowrap">
-            CryptoVault
+            {currentHub?.label || 'CryptoVault'}
           </span>
-          <span className="text-[#767693] hidden sm:inline" aria-hidden="true">
-            /
-          </span>
-          <span className="font-semibold text-[#F3F4F6] truncate">
-            {pageTitle}
-          </span>
+          {currentHub?.label !== pageTitle && (
+            <>
+              <span className="text-[#767693] hidden sm:inline" aria-hidden="true">
+                /
+              </span>
+              <span className="font-semibold text-[#F3F4F6] truncate">
+                {pageTitle}
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -56,13 +61,29 @@ export function Navbar({
             aria-hidden="true"
           />
           <input
-            type="search"
+            type="text"
+            name="cv_activity_filter"
+            autoComplete="off"
+            data-lpignore="true"
+            data-form-type="other"
+            readOnly
+            onFocus={(e) => e.target.removeAttribute('readonly')}
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search account activity..."
+            placeholder="Search activity..."
             aria-label="Search account activity"
-            className="w-full h-9 pl-9 pr-3 rounded-[10px] bg-[#11121F]/85 text-xs text-[#F3F4F6] placeholder-[#A1A1B8]/60 border border-[rgba(168,85,247,0.22)] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/40 focus:border-[#A855F7] transition-all"
+            className="w-full h-9 pl-9 pr-8 rounded-[10px] bg-[#11121F]/90 text-xs text-[#F3F4F6] placeholder-[#A1A1B8]/60 border border-[rgba(168,85,247,0.22)] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/40 focus:border-[#A855F7] transition-all"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 text-[#A1A1B8] hover:text-[#F3F4F6] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <Button

@@ -1,147 +1,46 @@
 import React from 'react';
 import {
   LayoutDashboard,
+  FolderOpen,
+  Share2,
+  ShieldCheck,
   UserCircle,
-  Settings,
   Shield,
   LogOut,
   X,
-  Lock,
-  Unlock,
-  KeyRound,
-  ShieldCheck,
-  Database,
-  Activity,
-  History,
-  UploadCloud,
-  FolderOpen,
-  ListChecks,
-  CheckSquare,
-  Share2,
-  Mail,
-  UserCheck,
-  Send,
-  Inbox,
-  Clock,
-  Ban,
 } from 'lucide-react';
 
 export const WORKSPACE_ITEMS = [
-  {
-    id: 'dashboard',
-    label: 'Main Dashboard',
-    icon: <LayoutDashboard className="w-4 h-4" />,
-  },
-  {
-    id: 'profile',
-    label: 'User Profile',
-    icon: <UserCircle className="w-4 h-4" />,
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    icon: <Settings className="w-4 h-4" />,
-  },
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'profile', label: 'User Profile' },
+  { id: 'settings', label: 'Security Settings' },
 ];
 
 export const FILE_NAV_ITEMS = [
-  {
-    id: 'upload',
-    label: 'File Upload',
-    icon: <UploadCloud className="w-4 h-4" />,
-  },
-  {
-    id: 'select-manual',
-    label: 'Select Manually',
-    icon: <ListChecks className="w-4 h-4" />,
-  },
-  {
-    id: 'select-all',
-    label: 'Select All Files',
-    icon: <CheckSquare className="w-4 h-4" />,
-  },
-  {
-    id: 'files',
-    label: 'My Files',
-    icon: <FolderOpen className="w-4 h-4" />,
-    matchPages: ['files', 'file-details', 'file-preview', 'download-confirm', 'delete-confirm'],
-  },
+  { id: 'files', label: 'My Files' },
+  { id: 'upload', label: 'Upload File' },
+  { id: 'select-manual', label: 'Select Files' },
+  { id: 'select-all', label: 'Bulk Protection' },
 ];
 
 export const SHARING_ITEMS = [
-  {
-    id: 'share-file',
-    label: 'Share File',
-    icon: <Share2 className="w-4 h-4" />,
-  },
-  {
-    id: 'share-with-email',
-    label: 'Share with Email',
-    icon: <Mail className="w-4 h-4" />,
-  },
-  {
-    id: 'access-permissions',
-    label: 'Access Permissions',
-    icon: <UserCheck className="w-4 h-4" />,
-  },
-  {
-    id: 'shared-by-me',
-    label: 'Shared By Me',
-    icon: <Send className="w-4 h-4" />,
-  },
-  {
-    id: 'shared-with-me',
-    label: 'Shared With Me',
-    icon: <Inbox className="w-4 h-4" />,
-  },
-  {
-    id: 'access-history',
-    label: 'Access History',
-    icon: <Clock className="w-4 h-4" />,
-  },
-  {
-    id: 'revoke-access',
-    label: 'Revoke Access',
-    icon: <Ban className="w-4 h-4" />,
-  },
+  { id: 'share-file', label: 'Share File' },
+  { id: 'share-with-email', label: 'Share via Email' },
+  { id: 'shared-with-me', label: 'Shared With Me' },
+  { id: 'shared-by-me', label: 'Shared By Me' },
+  { id: 'access-permissions', label: 'Permissions' },
+  { id: 'access-history', label: 'Access History' },
+  { id: 'revoke-access', label: 'Revoke Access' },
 ];
 
 export const SECURITY_ITEMS = [
-  {
-    id: 'encryption-status',
-    label: 'Encryption Status',
-    icon: <Lock className="w-4 h-4" />,
-  },
-  {
-    id: 'decryption',
-    label: 'File Decryption',
-    icon: <Unlock className="w-4 h-4" />,
-  },
-  {
-    id: 'passkey-verify',
-    label: 'Passkey Verify',
-    icon: <KeyRound className="w-4 h-4" />,
-  },
-  {
-    id: 'integrity-verify',
-    label: 'Integrity Check',
-    icon: <ShieldCheck className="w-4 h-4" />,
-  },
-  {
-    id: 'blockchain-history',
-    label: 'Blockchain History',
-    icon: <Database className="w-4 h-4" />,
-  },
-  {
-    id: 'security-logs',
-    label: 'Security Logs',
-    icon: <Activity className="w-4 h-4" />,
-  },
-  {
-    id: 'version-recovery',
-    label: 'Version Recovery',
-    icon: <History className="w-4 h-4" />,
-  },
+  { id: 'encryption-status', label: 'Encryption Status' },
+  { id: 'decryption', label: 'Decrypt File' },
+  { id: 'passkey-verify', label: 'Passkey Verify' },
+  { id: 'integrity-verify', label: 'Integrity Check' },
+  { id: 'blockchain-history', label: 'Blockchain Ledger' },
+  { id: 'security-logs', label: 'Security Logs' },
+  { id: 'version-recovery', label: 'Version Recovery' },
 ];
 
 export const NAV_ITEMS = [
@@ -149,6 +48,64 @@ export const NAV_ITEMS = [
   ...FILE_NAV_ITEMS,
   ...SHARING_ITEMS,
   ...SECURITY_ITEMS,
+];
+
+export const PRIMARY_SIDEBAR_ITEMS = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    icon: <LayoutDashboard className="w-4 h-4" />,
+    matchPages: ['dashboard'],
+  },
+  {
+    id: 'files',
+    label: 'My Files',
+    icon: <FolderOpen className="w-4 h-4" />,
+    matchPages: [
+      'files',
+      'upload',
+      'select-manual',
+      'select-all',
+      'file-details',
+      'file-preview',
+      'download-confirm',
+      'delete-confirm',
+    ],
+  },
+  {
+    id: 'share-file',
+    label: 'Shared',
+    icon: <Share2 className="w-4 h-4" />,
+    matchPages: [
+      'share-file',
+      'share-with-email',
+      'shared-with-me',
+      'shared-by-me',
+      'access-permissions',
+      'access-history',
+      'revoke-access',
+    ],
+  },
+  {
+    id: 'encryption-status',
+    label: 'Security & Audit',
+    icon: <ShieldCheck className="w-4 h-4" />,
+    matchPages: [
+      'encryption-status',
+      'decryption',
+      'passkey-verify',
+      'integrity-verify',
+      'blockchain-history',
+      'security-logs',
+      'version-recovery',
+    ],
+  },
+  {
+    id: 'profile',
+    label: 'Account',
+    icon: <UserCircle className="w-4 h-4" />,
+    matchPages: ['profile', 'settings'],
+  },
 ];
 
 export function Sidebar({
@@ -171,50 +128,16 @@ export function Sidebar({
     onCloseMobile();
   };
 
-  const renderNavSection = (title, items) => (
-    <div>
-      <p className="px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-[#767693]">
-        {title}
-      </p>
-      <ul className="space-y-1">
-        {items.map((item) => {
-          const isActive = item.matchPages
-            ? item.matchPages.includes(activePage)
-            : activePage === item.id;
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
-                  isActive
-                    ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.45)] shadow-[0_0_18px_-6px_rgba(168,85,247,0.45)]'
-                    : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
-                }`}
-              >
-                <span className={isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'}>
-                  {item.icon}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-[#1B1C2E] border-r border-[rgba(168,85,247,0.20)] w-[260px]">
-      <div className="h-[68px] px-5 flex items-center justify-between border-b border-[rgba(168,85,247,0.18)] shrink-0">
+    <div className="flex flex-col h-full bg-[#1B1C2E] border-r border-[rgba(168,85,247,0.18)] w-[248px]">
+      <div className="h-[64px] px-5 flex items-center justify-between border-b border-[rgba(168,85,247,0.15)] shrink-0">
         <button
           type="button"
           onClick={() => handleSelect('dashboard')}
           className="flex items-center gap-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] rounded-[8px]"
         >
-          <div className="w-9 h-9 rounded-[10px] bg-gradient-to-br from-[#A855F7] to-[#06B6D4] p-[1px] shadow-[0_0_16px_-4px_rgba(168,85,247,0.5)] shrink-0">
-            <div className="w-full h-full rounded-[9px] bg-[#11121F] flex items-center justify-center">
+          <div className="w-8 h-8 rounded-[9px] bg-gradient-to-br from-[#A855F7] to-[#06B6D4] p-[1px] shrink-0">
+            <div className="w-full h-full rounded-[8px] bg-[#11121F] flex items-center justify-center">
               <Shield className="w-4 h-4 text-[#A855F7]" />
             </div>
           </div>
@@ -234,22 +157,39 @@ export function Sidebar({
       </div>
 
       <nav
-        className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5"
-        aria-label="Workspace navigation"
+        className="flex-1 overflow-y-auto px-3.5 py-5"
+        aria-label="Primary navigation"
       >
-        {renderNavSection('Workspace', WORKSPACE_ITEMS)}
-        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
-          {renderNavSection('File Management', FILE_NAV_ITEMS)}
-        </div>
-        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
-          {renderNavSection('Secure File Sharing', SHARING_ITEMS)}
-        </div>
-        <div className="border-t border-[rgba(168,85,247,0.14)] pt-4">
-          {renderNavSection('Security & Blockchain', SECURITY_ITEMS)}
-        </div>
+        <p className="px-3 mb-2.5 text-[11px] uppercase tracking-wider font-semibold text-[#767693]">
+          Menu
+        </p>
+        <ul className="space-y-1.5">
+          {PRIMARY_SIDEBAR_ITEMS.map((item) => {
+            const isActive = item.matchPages.includes(activePage);
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => handleSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[10px] text-sm transition-all duration-150 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+                    isActive
+                      ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.40)]'
+                      : 'text-[#A1A1B8] font-medium border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/55'
+                  }`}
+                >
+                  <span className={isActive ? 'text-[#06B6D4]' : 'text-[#A855F7]/80'}>
+                    {item.icon}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
 
-      <div className="p-4 border-t border-[rgba(168,85,247,0.18)] bg-[#11121F]/40 space-y-3">
+      <div className="p-4 border-t border-[rgba(168,85,247,0.15)] bg-[#11121F]/40 space-y-3">
         <button
           type="button"
           onClick={() => handleSelect('profile')}

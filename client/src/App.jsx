@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Sidebar } from './components/layout/Sidebar.jsx';
+import {
+  FILE_NAV_ITEMS,
+  SECURITY_ITEMS,
+  SHARING_ITEMS,
+  Sidebar,
+} from './components/layout/Sidebar.jsx';
 import { Navbar } from './components/layout/Navbar.jsx';
 import { LandingPage } from './pages/LandingPage.jsx';
 import { LoginPage } from './pages/auth/LoginPage.jsx';
@@ -11,7 +16,7 @@ import { ProfilePage } from './pages/dashboard/ProfilePage.jsx';
 import { SettingsPage } from './pages/dashboard/SettingsPage.jsx';
 import { clearAuthToken, fileApi, member1Api, setAuthToken } from './services/api.js';
 
-// Member 4 Security & Blockchain Module
+// Security & Blockchain Module
 import { EncryptionStatusPage } from './pages/member4/EncryptionStatusPage.jsx';
 import { DecryptionPage } from './pages/member4/DecryptionPage.jsx';
 import { PasskeyVerificationPage } from './pages/member4/PasskeyVerificationPage.jsx';
@@ -20,17 +25,17 @@ import { BlockchainHistoryPage } from './pages/member4/BlockchainHistoryPage.jsx
 import { SecurityLogsPage } from './pages/member4/SecurityLogsPage.jsx';
 import { VersionRecoveryPage } from './pages/member4/VersionRecoveryPage.jsx';
 
-// Member 2 File Management Module
+// File Management Module
 import FileUploadPage from './pages/file-management/FileUploadPage.jsx';
 import SelectFilesManualPage from './pages/file-management/SelectFilesManualPage.jsx';
 import SelectAllFilesPage from './pages/file-management/SelectAllFilesPage.jsx';
-import MyFilesPage, { SAMPLE_VAULT_FILES } from './pages/file-management/MyFilesPage.jsx';
+import MyFilesPage from './pages/file-management/MyFilesPage.jsx';
 import FileDetailsPage from './pages/file-management/FileDetailsPage.jsx';
 import FilePreviewPage from './pages/file-management/FilePreviewPage.jsx';
 import DownloadConfirmationPage from './pages/file-management/DownloadConfirmationPage.jsx';
 import DeleteConfirmationPage from './pages/file-management/DeleteConfirmationPage.jsx';
 
-// Member 3 Secure File Sharing Module
+// Secure File Sharing Module
 import { ShareFilePage } from './pages/sharing/ShareFilePage';
 import { ShareWithEmailPage } from './pages/sharing/ShareWithEmailPage';
 import { AccessPermissionsPage } from './pages/sharing/AccessPermissionsPage';
@@ -38,6 +43,18 @@ import { SharedByMePage } from './pages/sharing/SharedByMePage';
 import { SharedWithMePage } from './pages/sharing/SharedWithMePage';
 import { AccessHistoryPage } from './pages/sharing/AccessHistoryPage';
 import { RevokeAccessPage } from './pages/sharing/RevokeAccessPage';
+
+const ACCOUNT_TABS = [
+  { id: 'profile', label: 'Profile & Sessions' },
+  { id: 'settings', label: 'Security Settings' },
+];
+
+const FILE_DETAIL_PAGES = [
+  'file-details',
+  'file-preview',
+  'download-confirm',
+  'delete-confirm',
+];
 
 export default function App() {
   const handleBulkRecoveryUpdate = async (updates) => {
@@ -85,7 +102,6 @@ export default function App() {
     sessionTimeoutMinutes: '30',
   });
 
-  // Shared File Management State
   const [vaultFiles, setVaultFiles] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
 
@@ -167,6 +183,7 @@ export default function App() {
     setAuthToken(token);
     setUser(authedUser);
     setIsAuthenticated(true);
+    setSearchQuery('');
     setActivePage(postLoginPage || 'dashboard');
     if (window.location.search) {
       window.history.replaceState({}, '', window.location.pathname);
@@ -198,6 +215,7 @@ export default function App() {
     setUser(null);
     setSessions([]);
     setActivities([]);
+    setSearchQuery('');
     setPostLoginPage('dashboard');
     setPublicView('landing');
     setAuthView('login');
@@ -260,6 +278,23 @@ export default function App() {
     );
   }
 
+  const isFilesHub =
+    FILE_NAV_ITEMS.some((i) => i.id === activePage) ||
+    FILE_DETAIL_PAGES.includes(activePage);
+  const isSharingHub = SHARING_ITEMS.some((i) => i.id === activePage);
+  const isSecurityHub = SECURITY_ITEMS.some((i) => i.id === activePage);
+  const isAccountHub = ACCOUNT_TABS.some((i) => i.id === activePage);
+
+  const activeHubTabs = isFilesHub
+    ? FILE_NAV_ITEMS
+    : isSharingHub
+    ? SHARING_ITEMS
+    : isSecurityHub
+    ? SECURITY_ITEMS
+    : isAccountHub
+    ? ACCOUNT_TABS
+    : null;
+
   return (
     <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex">
       <Sidebar
@@ -281,7 +316,31 @@ export default function App() {
           onNavigate={setActivePage}
         />
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-7">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {activeHubTabs && (
+            <div className="mb-6 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] w-fit max-w-full overflow-x-auto">
+              {activeHubTabs.map((tab) => {
+                const isTabActive =
+                  activePage === tab.id ||
+                  (tab.id === 'files' && FILE_DETAIL_PAGES.includes(activePage));
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActivePage(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                      isTabActive
+                        ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.42)]'
+                        : 'text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/45'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {activePage === 'dashboard' && (
             <MainDashboardPage
               user={user}
@@ -320,6 +379,7 @@ export default function App() {
                 clearAuthToken();
                 setIsAuthenticated(false);
                 setUser(null);
+                setSearchQuery('');
                 setPostLoginPage('dashboard');
                 setPublicView('landing');
                 setAuthView('login');
@@ -328,7 +388,7 @@ export default function App() {
             />
           )}
 
-          {/* Member 4 Security & Blockchain Module */}
+          {/* Security & Blockchain Module */}
           {activePage === 'encryption-status' && <EncryptionStatusPage />}
           {activePage === 'decryption' && <DecryptionPage />}
           {activePage === 'passkey-verify' && <PasskeyVerificationPage />}
@@ -337,7 +397,7 @@ export default function App() {
           {activePage === 'security-logs' && <SecurityLogsPage />}
           {activePage === 'version-recovery' && <VersionRecoveryPage />}
 
-          {/* Member 2 File Management Module */}
+          {/* File Management Module */}
           {activePage === 'upload' && (
             <FileUploadPage
               onNavigate={setActivePage}
@@ -397,7 +457,7 @@ export default function App() {
             />
           )}
 
-          {/* Member 3 Secure File Sharing Module */}
+          {/* Secure File Sharing Module */}
           {activePage === 'share-file' && (
             <ShareFilePage files={vaultFiles} onNavigate={setActivePage} isRefreshing={false} />
           )}
