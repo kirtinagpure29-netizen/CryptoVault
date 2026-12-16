@@ -166,11 +166,35 @@ export const shareApi = {
     }),
   verifySharedFile: (id) =>
     request(`/api/shares/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
-  unwrapSharedFile: (id) =>
-    request(`/api/shares/${encodeURIComponent(id)}/unwrap`, { method: 'POST' }),
+  unwrapSharedFile: (id, sharePasskey = '') =>
+    request(`/api/shares/${encodeURIComponent(id)}/unwrap`, {
+      method: 'POST',
+      body: JSON.stringify({ sharePasskey }),
+    }),
   getHistory: () => request('/api/shares/history'),
-  downloadSharedFile: async (id, fileName) => {
-    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  previewSharedFileBlob: async (id, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const headers = {};
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+
+    const res = await fetch(`/api/shares/${encodeURIComponent(id)}/preview`, { headers });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Preview failed');
+    }
+    const blob = await res.blob();
+    return {
+      blob,
+      mimeType: res.headers.get('content-type') || blob.type || 'application/octet-stream',
+    };
+  },
+  downloadSharedFile: async (id, fileName, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const headers = {};
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+
     const res = await fetch(`/api/shares/${encodeURIComponent(id)}/download`, { headers });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));

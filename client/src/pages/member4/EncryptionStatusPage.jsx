@@ -151,25 +151,25 @@ export function EncryptionStatusPage() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-[#F3F4F6]">Encryption Status</h1>
-                <p className="text-sm text-[#A1A1B8]">
+                <p className="text-sm text-[#9CA3AF]">
                     AES-256-GCM authenticated encryption & PBKDF2 key derivation backed by MongoDB.
                 </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-5">
-                    <div className="flex items-center gap-2 text-[#06B6D4] text-sm font-medium">
+                <div className="bg-[#131720] border border-white/[0.08] rounded-[14px] p-5">
+                    <div className="flex items-center gap-2 text-[#3B82F6] text-sm font-medium">
                         <Lock className="w-4 h-4" /> AES-256-GCM Encrypted
                     </div>
                     <p className="text-3xl font-bold mt-2">{stats.encryptedCount}</p>
                 </div>
-                <div className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-5">
-                    <div className="flex items-center gap-2 text-[#A855F7] text-sm font-medium">
+                <div className="bg-[#131720] border border-white/[0.08] rounded-[14px] p-5">
+                    <div className="flex items-center gap-2 text-[#3B82F6] text-sm font-medium">
                         <ShieldCheck className="w-4 h-4" /> Total Tracked Files
                     </div>
                     <p className="text-3xl font-bold mt-2">{files.length}</p>
                 </div>
-                <div className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-5">
+                <div className="bg-[#131720] border border-white/[0.08] rounded-[14px] p-5">
                     <div className="flex items-center gap-2 text-[#10B981] text-sm font-medium">
                         <KeyRound className="w-4 h-4" /> Security Alerts
                     </div>
@@ -177,21 +177,21 @@ export function EncryptionStatusPage() {
                 </div>
             </div>
 
-            <form onSubmit={handleEncrypt} autoComplete="off" className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-5 space-y-4">
+            <form onSubmit={handleEncrypt} autoComplete="off" className="bg-[#131720] border border-white/[0.08] rounded-[14px] p-5 space-y-4">
                 <h2 className="text-base font-semibold flex items-center gap-2">
-                    <Upload className="w-4 h-4 text-[#A855F7]" /> Encrypt New or Uploaded File & Register Hash
+                    <Upload className="w-4 h-4 text-[#3B82F6]" /> Encrypt New or Uploaded File & Register Hash
                 </h2>
 
                 {unencryptedUploads.length > 0 && (
                     <div>
-                        <label className="block text-xs text-[#A1A1B8] mb-1">Optional: Lock an already uploaded MongoDB file</label>
+                        <label className="block text-xs text-[#9CA3AF] mb-1">Optional: Lock an already uploaded MongoDB file</label>
                         <select
                             value={selectedExistingId}
                             onChange={(e) => {
                                 setSelectedExistingId(e.target.value);
                                 if (e.target.value) setSelectedFile(null);
                             }}
-                            className="w-full bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6]"
+                            className="w-full bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6]"
                         >
                             <option value="">-- Or upload a new file below --</option>
                             {unencryptedUploads.map((f) => (
@@ -208,7 +208,7 @@ export function EncryptionStatusPage() {
                         type="file"
                         disabled={Boolean(selectedExistingId) || isSubmitting}
                         onChange={(e) => setSelectedFile(e.target.files[0] || null)}
-                        className="bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6] disabled:opacity-50"
+                        className="bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6] disabled:opacity-50"
                     />
                     <input
                         type="password"
@@ -217,14 +217,14 @@ export function EncryptionStatusPage() {
                         placeholder="Enter File Passkey (min 4 chars)"
                         value={passkey}
                         onChange={(e) => setPasskey(e.target.value)}
-                        className="bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6]"
+                        className="bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6]"
                         required
                     />
                 </div>
                 <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-4 py-2 rounded-[10px] bg-gradient-to-r from-[#A855F7] to-[#06B6D4] text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
+                    className="px-4 py-2 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
                 >
                     {isSubmitting ? 'Encrypting & Anchoring...' : 'Encrypt & Anchor on Blockchain'}
                 </button>
@@ -242,13 +242,13 @@ export function EncryptionStatusPage() {
             )}
 
             {files.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[12px] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-[#131720] border border-white/[0.08] rounded-[12px] px-4 py-3">
                     <label className="inline-flex items-center gap-2.5 text-sm font-medium text-[#F3F4F6] cursor-pointer">
                         <input
                             type="checkbox"
                             checked={allSelected}
                             onChange={toggleSelectAll}
-                            className="w-4 h-4 accent-[#A855F7] cursor-pointer"
+                            className="w-4 h-4 accent-[#3B82F6] cursor-pointer"
                         />
                         <span>Select All ({selectedIds.length} / {files.length} selected)</span>
                     </label>
@@ -267,7 +267,7 @@ export function EncryptionStatusPage() {
                                 <button
                                     type="button"
                                     onClick={() => setConfirmBulkDelete(false)}
-                                    className="px-3 py-1.5 rounded-[8px] bg-[#24243B] text-[#A1A1B8] text-xs font-semibold cursor-pointer"
+                                    className="px-3 py-1.5 rounded-[8px] bg-[#1A202C] text-[#9CA3AF] text-xs font-semibold cursor-pointer"
                                 >
                                     Cancel
                                 </button>
@@ -285,9 +285,9 @@ export function EncryptionStatusPage() {
                 </div>
             )}
 
-            <div className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] overflow-x-auto">
+            <div className="bg-[#131720] border border-white/[0.08] rounded-[14px] overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[rgba(168,85,247,0.2)] text-[#A1A1B8]">
+                    <thead className="border-b border-white/[0.08] text-[#9CA3AF]">
                         <tr>
                             <th className="p-4 w-10">
                                 <input
@@ -295,7 +295,7 @@ export function EncryptionStatusPage() {
                                     checked={allSelected}
                                     onChange={toggleSelectAll}
                                     aria-label="Select all files"
-                                    className="w-4 h-4 accent-[#A855F7] cursor-pointer"
+                                    className="w-4 h-4 accent-[#3B82F6] cursor-pointer"
                                 />
                             </th>
                             <th className="p-4">File ID</th>
@@ -310,27 +310,27 @@ export function EncryptionStatusPage() {
                     <tbody className="divide-y divide-[rgba(168,85,247,0.12)]">
                         {files.length === 0 ? (
                             <tr>
-                                <td colSpan={8} className="p-6 text-center text-[#A1A1B8]">
+                                <td colSpan={8} className="p-6 text-center text-[#9CA3AF]">
                                     No files found yet. Encrypt a file above or upload one in File Management.
                                 </td>
                             </tr>
                         ) : (
                             files.map((f) => (
-                                <tr key={f.fileId} className={selectedIds.includes(f.fileId) ? 'bg-[#A855F7]/10' : ''}>
+                                <tr key={f.fileId} className={selectedIds.includes(f.fileId) ? 'bg-[#3B82F6]/10' : ''}>
                                     <td className="p-4">
                                         <input
                                             type="checkbox"
                                             checked={selectedIds.includes(f.fileId)}
                                             onChange={() => toggleSelectOne(f.fileId)}
                                             aria-label={`Select ${f.fileName}`}
-                                            className="w-4 h-4 accent-[#A855F7] cursor-pointer"
+                                            className="w-4 h-4 accent-[#3B82F6] cursor-pointer"
                                         />
                                     </td>
-                                    <td className="p-4 font-mono text-xs text-[#06B6D4]">{f.fileId}</td>
+                                    <td className="p-4 font-mono text-xs text-[#3B82F6]">{f.fileId}</td>
                                     <td className="p-4 font-medium">{f.fileName}</td>
-                                    <td className="p-4 text-xs text-[#A1A1B8]">{f.ownerEmail}</td>
+                                    <td className="p-4 text-xs text-[#9CA3AF]">{f.ownerEmail}</td>
                                     <td className="p-4">{f.algorithm}</td>
-                                    <td className="p-4 font-mono text-xs text-[#A1A1B8]">{f.nonceHex}</td>
+                                    <td className="p-4 font-mono text-xs text-[#9CA3AF]">{f.nonceHex}</td>
                                     <td className="p-4">
                                         <span
                                             className={`px-2.5 py-1 rounded-full text-xs font-semibold ${f.status === 'Encrypted'
@@ -355,7 +355,7 @@ export function EncryptionStatusPage() {
                                                 <button
                                                     type="button"
                                                     onClick={() => setConfirmDeleteId('')}
-                                                    className="px-2.5 py-1 rounded-[8px] bg-[#24243B] text-[#A1A1B8] text-xs font-semibold cursor-pointer"
+                                                    className="px-2.5 py-1 rounded-[8px] bg-[#1A202C] text-[#9CA3AF] text-xs font-semibold cursor-pointer"
                                                 >
                                                     Cancel
                                                 </button>

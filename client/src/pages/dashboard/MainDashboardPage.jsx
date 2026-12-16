@@ -22,6 +22,21 @@ import {
 } from '../../components/ui/index.js';
 import { fileApi, member1Api } from '../../services/api.js';
 
+function formatReadableTime(raw) {
+  if (!raw) return '—';
+  const normalized = String(raw).endsWith(' UTC')
+    ? String(raw).replace(' ', 'T').replace(' UTC', 'Z')
+    : String(raw);
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return raw;
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function MainDashboardPage({
   user,
   sessions,
@@ -31,6 +46,7 @@ export function MainDashboardPage({
   onNavigate,
 }) {
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [showAllActivity, setShowAllActivity] = useState(false);
   const [centerTab, setCenterTab] = useState('files'); // 'files' | 'sessions'
   const [vaultFiles, setVaultFiles] = useState([]);
   const [loadingFiles, setLoadingFiles] = useState(true);
@@ -80,12 +96,15 @@ export function MainDashboardPage({
       const matchesQuery =
         !q ||
         item.event?.toLowerCase().includes(q) ||
-        item.category?.toLowerCase().includes(q) ||
-        item.ipAddress?.toLowerCase().includes(q) ||
-        item.location?.toLowerCase().includes(q);
+        item.category?.toLowerCase().includes(q);
       return matchesCat && matchesQuery;
     });
   }, [activities, searchQuery, categoryFilter]);
+
+  const visibleActivities = useMemo(() => {
+    if (showAllActivity) return filteredActivities;
+    return filteredActivities.slice(0, 5);
+  }, [filteredActivities, showAllActivity]);
 
   const protectionChecks = [
     { label: 'Email Verified', ok: Boolean(user?.emailVerified), target: 'profile' },
@@ -113,60 +132,49 @@ export function MainDashboardPage({
   const columns = [
     {
       key: 'event',
-      header: 'Account Event',
+      header: 'Event',
       sortable: true,
       sortValue: (row) => row.event,
       render: (row) => (
-        <div className="min-w-[200px]">
+        <div className="min-w-[220px]">
           <p className="text-sm font-medium text-[#F3F4F6]">{row.event}</p>
           <p className="text-xs text-[#6B7280] mt-0.5">{row.category}</p>
         </div>
       ),
     },
     {
-      key: 'ipAddress',
-      header: 'IP Address',
-      render: (row) => (
-        <span className="tabular-data text-xs text-[#9CA3AF]">
-          {row.ipAddress}
-        </span>
-      ),
-    },
-    {
-      key: 'location',
-      header: 'Endpoint',
-      render: (row) => (
-        <span className="text-xs text-[#D1D5DB]">{row.location}</span>
-      ),
-    },
-    {
       key: 'outcome',
-      header: 'Outcome',
+      header: 'Status',
       sortable: true,
       sortValue: (row) => row.outcome,
-      render: (row) => (
-        <span
-          className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${
-            row.outcome === 'Success'
-              ? 'bg-[#10B981]/10 text-[#10B981]'
-              : row.outcome === 'Blocked'
-              ? 'bg-[#EF4444]/10 text-[#EF4444]'
-              : 'bg-[#F59E0B]/10 text-[#F59E0B]'
-          }`}
-        >
-          {row.outcome}
-        </span>
-      ),
+      render: (row) => {
+        const isSuccess = row.outcome === 'Success';
+        const isBlocked = row.outcome === 'Blocked';
+        return (
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-[#D1D5DB]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isSuccess
+                  ? 'bg-[#10B981]'
+                  : isBlocked
+                  ? 'bg-[#EF4444]'
+                  : 'bg-[#F59E0B]'
+              }`}
+            />
+            <span>{row.outcome}</span>
+          </span>
+        );
+      },
     },
     {
       key: 'timestamp',
-      header: 'Timestamp',
+      header: 'Time',
       align: 'right',
       sortable: true,
       sortValue: (row) => row.timestamp,
       render: (row) => (
-        <span className="tabular-data text-xs text-[#9CA3AF] whitespace-nowrap">
-          {row.timestamp}
+        <span className="text-xs text-[#9CA3AF] whitespace-nowrap">
+          {formatReadableTime(row.timestamp)}
         </span>
       ),
     },
@@ -198,7 +206,7 @@ export function MainDashboardPage({
         }
       />
 
-      {/* Account & Security Posture Summary */}
+      {/* Account & Security Summary */}
       <div className="rounded-[14px] bg-[#131720] border border-white/[0.08] p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
@@ -245,7 +253,6 @@ export function MainDashboardPage({
             </div>
           </div>
 
-          {/* Security Readiness Progress */}
           <div className="w-full lg:w-64 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] lg:pl-6 shrink-0">
             <div className="flex items-center justify-between text-xs mb-2">
               <span className="font-medium text-[#9CA3AF]">Security Readiness</span>
@@ -365,7 +372,7 @@ export function MainDashboardPage({
         </div>
       )}
 
-      {/* Live Vault & Session Control + Quick Actions */}
+      {/* Vault & Session Control + Quick Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card
           className="lg:col-span-2"
@@ -605,10 +612,10 @@ export function MainDashboardPage({
         </Card>
       </div>
 
-      {/* Filterable Activity Table */}
+      {/* Compact Recent Activity */}
       <Card
-        title="Recent Account Activity"
-        subtitle="Sign-in events, security changes, and profile updates."
+        title="Recent Activity"
+        subtitle="Latest sign-ins, encryption events, and account updates."
         headerAction={
           <div
             className="flex items-center gap-1 p-1 rounded-[10px] bg-[#0E1117] border border-white/[0.08]"
@@ -619,7 +626,10 @@ export function MainDashboardPage({
               <button
                 key={cat}
                 type="button"
-                onClick={() => setCategoryFilter(cat)}
+                onClick={() => {
+                  setCategoryFilter(cat);
+                  setShowAllActivity(false);
+                }}
                 className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   categoryFilter === cat
                     ? 'bg-[#1A202C] text-[#F3F4F6] border border-white/[0.12]'
@@ -634,14 +644,37 @@ export function MainDashboardPage({
       >
         <Table
           columns={columns}
-          data={filteredActivities}
+          data={visibleActivities}
           rowKey={(row) => row.id}
           loading={isLoading}
-          emptyTitle="No matching activity found"
-          emptyDescription="Adjust the category filter or top search bar to see all recorded events."
-          emptyActionLabel="Show All Activity"
+          emptyTitle="No matching activity"
+          emptyDescription="Adjust the filter or search bar to see recent events."
+          emptyActionLabel="Show All"
           onEmptyAction={() => setCategoryFilter('All')}
         />
+
+        {filteredActivities.length > 5 && (
+          <div className="flex items-center justify-between pt-4 mt-2 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setShowAllActivity((prev) => !prev)}
+              className="text-xs font-medium text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+            >
+              {showAllActivity
+                ? 'Show fewer'
+                : `Show all ${filteredActivities.length} events`}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('security-logs')}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer"
+            >
+              <span>Open Security Logs</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -79,7 +79,7 @@ export function ForgotPasswordPage({ onNavigateAuth, onBackHome }) {
         <button
           type="button"
           onClick={() => onNavigateAuth('login')}
-          className="inline-flex items-center gap-1.5 font-medium text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 font-medium text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Sign In</span>
@@ -114,7 +114,7 @@ export function ForgotPasswordPage({ onNavigateAuth, onBackHome }) {
       {step === 'reset' && (
         <form onSubmit={handleResetSubmit} className="space-y-4">
           {previewToken && (
-            <div className="p-3.5 rounded-[12px] bg-[#11121F]/70 border border-[rgba(6,182,212,0.28)] text-xs text-[#A1A1B8]">
+            <div className="p-3.5 rounded-[12px] bg-[#0E1117]/70 border border-white/[0.10] text-xs text-[#9CA3AF]">
               Local preview recovery token pre-filled for verification.
             </div>
           )}
@@ -137,7 +137,7 @@ export function ForgotPasswordPage({ onNavigateAuth, onBackHome }) {
           />
 
           {error && (
-            <p className="text-xs text-[#D946EF]" role="alert">
+            <p className="text-xs text-[#EF4444]" role="alert">
               {error}
             </p>
           )}
@@ -156,9 +156,9 @@ export function ForgotPasswordPage({ onNavigateAuth, onBackHome }) {
 
       {step === 'done' && (
         <div className="space-y-5">
-          <div className="p-4 rounded-[12px] bg-[#11121F]/70 border border-[rgba(6,182,212,0.28)] flex items-start gap-3">
-            <CheckCircle2 className="w-5 h-5 text-[#06B6D4] shrink-0 mt-0.5" />
-            <p className="text-xs text-[#A1A1B8] leading-relaxed">
+          <div className="p-4 rounded-[12px] bg-[#0E1117]/70 border border-white/[0.10] flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-[#3B82F6] shrink-0 mt-0.5" />
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
               All previous active sessions have been revoked for security. Sign in with your new password.
             </p>
           </div>

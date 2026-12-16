@@ -77,7 +77,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           <button
             type="button"
             onClick={() => onNavigateAuth('login')}
-            className="font-semibold text-[#06B6D4] hover:text-[#A855F7] transition-colors cursor-pointer"
+            className="font-semibold text-[#3B82F6] hover:text-[#3B82F6] transition-colors cursor-pointer"
           >
             Sign in
           </button>
@@ -93,7 +93,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           leftIcon={<User className="w-4 h-4" />}
-          className="h-11 bg-[#11121F]/80"
+          className="h-11 bg-[#0E1117]/80"
         />
 
         <Input
@@ -104,7 +104,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}
-          className="h-11 bg-[#11121F]/80"
+          className="h-11 bg-[#0E1117]/80"
         />
 
         <div className="relative">
@@ -116,13 +116,13 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             leftIcon={<Lock className="w-4 h-4" />}
-            className="h-11 bg-[#11121F]/80 pr-10"
+            className="h-11 bg-[#0E1117]/80 pr-10"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-[33px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
+            className="absolute right-3 top-[33px] text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
           >
             {showPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -139,15 +139,15 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
               const filled = idx < passedCount;
               const barColor =
                 passedCount === 3
-                  ? 'bg-[#06B6D4]'
+                  ? 'bg-[#3B82F6]'
                   : passedCount === 2
-                  ? 'bg-[#A855F7]'
-                  : 'bg-[#D946EF]';
+                  ? 'bg-[#3B82F6]'
+                  : 'bg-[#EF4444]';
               return (
                 <div
                   key={idx}
                   className={`h-1.5 rounded-full transition-colors duration-200 ${
-                    filled ? barColor : 'bg-[#11121F]'
+                    filled ? barColor : 'bg-[#0E1117]'
                   }`}
                 />
               );
@@ -158,12 +158,12 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
               <span
                 key={item.label}
                 className={`inline-flex items-center gap-1 text-[11px] transition-colors ${
-                  item.passed ? 'text-[#06B6D4]' : 'text-[#A1A1B8]'
+                  item.passed ? 'text-[#3B82F6]' : 'text-[#9CA3AF]'
                 }`}
               >
                 <Check
                   className={`w-3 h-3 shrink-0 ${
-                    item.passed ? 'text-[#06B6D4]' : 'text-[#767693]'
+                    item.passed ? 'text-[#3B82F6]' : 'text-[#767693]'
                   }`}
                 />
                 <span>{item.label}</span>
@@ -180,15 +180,15 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           leftIcon={<Lock className="w-4 h-4" />}
-          className="h-11 bg-[#11121F]/80"
+          className="h-11 bg-[#0E1117]/80"
         />
 
-        <label className="flex items-start gap-2.5 text-xs text-[#A1A1B8] cursor-pointer select-none pt-1">
+        <label className="flex items-start gap-2.5 text-xs text-[#9CA3AF] cursor-pointer select-none pt-1">
           <input
             type="checkbox"
             checked={agreedTerms}
             onChange={(e) => setAgreedTerms(e.target.checked)}
-            className="w-4 h-4 mt-0.5 rounded border-[rgba(168,85,247,0.35)] bg-[#11121F] accent-[#A855F7] cursor-pointer shrink-0"
+            className="w-4 h-4 mt-0.5 rounded border-white/[0.08] bg-[#0E1117] accent-[#3B82F6] cursor-pointer shrink-0"
           />
           <span className="leading-relaxed">
             I agree to the CryptoVault zero-trust security policy and encrypted data terms.
@@ -196,7 +196,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
         </label>
 
         {error && (
-          <p className="text-xs text-[#D946EF]" role="alert">
+          <p className="text-xs text-[#EF4444]" role="alert">
             {error}
           </p>
         )}

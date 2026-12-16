@@ -120,7 +120,7 @@ export default function FileDetailsPage({
               My Files
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('file-preview')}>
-              <Eye size={16} color="#A855F7" />
+              <Eye size={16} color="#3B82F6" />
               Preview
             </Button>
             <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
@@ -128,7 +128,7 @@ export default function FileDetailsPage({
               Download
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('delete-confirm')}>
-              <Trash2 size={16} color="#D946EF" />
+              <Trash2 size={16} color="#EF4444" />
               Delete
             </Button>
           </>
@@ -140,7 +140,7 @@ export default function FileDetailsPage({
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <KeyRound size={20} color="#A855F7" />
+              <KeyRound size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.05rem' }}>Encryption & Split-Key Profile</h3>
             </div>
             <Badge variant={isAlert ? 'pink' : 'cyan'}>
@@ -177,7 +177,7 @@ export default function FileDetailsPage({
                 onClick={() => handleCopy('root', currentFile.integrityRoot)}
                 aria-label="Copy Integrity Root"
               >
-                {copiedField === 'root' ? <Check size={13} color="#06B6D4" /> : <Copy size={13} />}
+                {copiedField === 'root' ? <Check size={13} color="#3B82F6" /> : <Copy size={13} />}
               </button>
             </span>
           </div>
@@ -187,7 +187,7 @@ export default function FileDetailsPage({
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Link2 size={20} color="#06B6D4" />
+              <Link2 size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.05rem' }}>Cloud Storage & Blockchain Record</h3>
             </div>
             <Badge variant={currentFile.recoveryEnabled ? 'cyan' : 'purple'}>
@@ -198,7 +198,7 @@ export default function FileDetailsPage({
           <div className="fm-details-row">
             <span className="fm-details-label">Cloud Storage Provider</span>
             <span className="fm-details-value">
-              <HardDrive size={15} color="#06B6D4" /> Google Drive (Ciphertext Only)
+              <HardDrive size={15} color="#3B82F6" /> Google Drive (Ciphertext Only)
             </span>
           </div>
           <div className="fm-details-row">
@@ -211,7 +211,7 @@ export default function FileDetailsPage({
                 onClick={() => handleCopy('drive', currentFile.driveFileId)}
                 aria-label="Copy Drive File ID"
               >
-                {copiedField === 'drive' ? <Check size={13} color="#06B6D4" /> : <Copy size={13} />}
+                {copiedField === 'drive' ? <Check size={13} color="#3B82F6" /> : <Copy size={13} />}
               </button>
             </span>
           </div>
@@ -225,7 +225,7 @@ export default function FileDetailsPage({
                 onClick={() => handleCopy('tx', currentFile.txHash)}
                 aria-label="Copy Transaction Hash"
               >
-                {copiedField === 'tx' ? <Check size={13} color="#06B6D4" /> : <Copy size={13} />}
+                {copiedField === 'tx' ? <Check size={13} color="#3B82F6" /> : <Copy size={13} />}
               </button>
             </span>
           </div>
@@ -236,7 +236,7 @@ export default function FileDetailsPage({
           <div className="fm-details-row">
             <span className="fm-details-label">Logical Chunks</span>
             <span className="fm-details-value">
-              <Layers size={15} color="#A855F7" /> {currentFile.fragments} SHA-256 Fragments
+              <Layers size={15} color="#3B82F6" /> {currentFile.fragments} SHA-256 Fragments
             </span>
           </div>
         </Card>
@@ -283,9 +283,9 @@ export default function FileDetailsPage({
             }}
           >
             {isAlert ? (
-              <ShieldAlert size={18} color="#D946EF" />
+              <ShieldAlert size={18} color="#EF4444" />
             ) : (
-              <CheckCircle2 size={18} color="#06B6D4" />
+              <CheckCircle2 size={18} color="#3B82F6" />
             )}
             <span>{airpMessage}</span>
           </div>

@@ -35,7 +35,7 @@ export function SecurityLogsPage() {
             <div className="flex items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-[#F3F4F6]">Security Activity Logs</h1>
-                    <p className="text-sm text-[#A1A1B8]">
+                    <p className="text-sm text-[#9CA3AF]">
                         Audit trail of encryption, passkey checks, integrity verifications, and alerts.
                     </p>
                 </div>
@@ -43,7 +43,7 @@ export function SecurityLogsPage() {
                     type="button"
                     onClick={loadLogs}
                     disabled={isLoading}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-[10px] bg-[#24243B] border border-[rgba(168,85,247,0.3)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-[10px] bg-[#1A202C] border border-white/[0.08] text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                     <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                     {isLoading ? 'Refreshing...' : 'Refresh'}
@@ -52,9 +52,9 @@ export function SecurityLogsPage() {
 
             {error && <p className="text-sm text-rose-400 font-medium">{error}</p>}
 
-            <div className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] overflow-x-auto">
+            <div className="bg-[#131720] border border-white/[0.08] rounded-[14px] overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[rgba(168,85,247,0.2)] text-[#A1A1B8]">
+                    <thead className="border-b border-white/[0.08] text-[#9CA3AF]">
                         <tr>
                             <th className="p-4">Timestamp</th>
                             <th className="p-4">Action</th>
@@ -66,20 +66,20 @@ export function SecurityLogsPage() {
                     <tbody className="divide-y divide-[rgba(168,85,247,0.12)]">
                         {isLoading ? (
                             <tr>
-                                <td colSpan={5} className="p-6 text-center text-[#A1A1B8]">
+                                <td colSpan={5} className="p-6 text-center text-[#9CA3AF]">
                                     Loading security audit logs...
                                 </td>
                             </tr>
                         ) : logs.length === 0 ? (
                             <tr>
-                                <td colSpan={5} className="p-6 text-center text-[#A1A1B8]">
+                                <td colSpan={5} className="p-6 text-center text-[#9CA3AF]">
                                     No security activity logs yet.
                                 </td>
                             </tr>
                         ) : (
                             logs.map((l) => (
                                 <tr key={l.id}>
-                                    <td className="p-4 text-xs text-[#A1A1B8] whitespace-nowrap">{l.timestamp}</td>
+                                    <td className="p-4 text-xs text-[#9CA3AF] whitespace-nowrap">{l.timestamp}</td>
                                     <td className="p-4 font-semibold">{l.action}</td>
                                     <td className="p-4">{l.fileName}</td>
                                     <td className="p-4">
@@ -87,7 +87,7 @@ export function SecurityLogsPage() {
                                             {l.severity}
                                         </span>
                                     </td>
-                                    <td className="p-4 text-xs text-[#A1A1B8]">{l.details}</td>
+                                    <td className="p-4 text-xs text-[#9CA3AF]">{l.details}</td>
                                 </tr>
                             ))
                         )}

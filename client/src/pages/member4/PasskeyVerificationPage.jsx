@@ -40,17 +40,17 @@ export function PasskeyVerificationPage() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-2xl font-bold text-[#F3F4F6]">Passkey Verification</h1>
-                <p className="text-sm text-[#A1A1B8]">
+                <p className="text-sm text-[#9CA3AF]">
                     Verify user file passkey via PBKDF2 derivation without storing plaintext passkeys.
                 </p>
             </div>
 
-            <form onSubmit={handleVerify} autoComplete="off" className="bg-[#1B1C2E] border border-[rgba(168,85,247,0.22)] rounded-[14px] p-6 space-y-4 max-w-xl">
+            <form onSubmit={handleVerify} autoComplete="off" className="bg-[#131720] border border-white/[0.08] rounded-[14px] p-6 space-y-4 max-w-xl">
                 <select
                     value={fileId}
                     onChange={(e) => setFileId(e.target.value)}
                     disabled={isLoadingFiles || isSubmitting}
-                    className="w-full bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2.5 text-sm"
+                    className="w-full bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2.5 text-sm"
                     required
                 >
                     <option value="">
@@ -70,14 +70,14 @@ export function PasskeyVerificationPage() {
                     value={passkey}
                     onChange={(e) => setPasskey(e.target.value)}
                     placeholder="Enter file passkey to verify"
-                    className="w-full bg-[#11121F] border border-[rgba(168,85,247,0.25)] rounded-[10px] px-3 py-2.5 text-sm"
+                    className="w-full bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2.5 text-sm"
                     required
                 />
 
                 <button
                     type="submit"
                     disabled={isSubmitting || isLoadingFiles}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-gradient-to-r from-[#A855F7] to-[#06B6D4] text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-sm font-semibold text-white cursor-pointer disabled:opacity-60"
                 >
                     <KeyRound className="w-4 h-4" />
                     {isSubmitting ? 'Verifying Passkey...' : 'Verify Passkey'}

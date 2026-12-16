@@ -318,7 +318,7 @@ export default function App() {
 
         <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
           {activeHubTabs && (
-            <div className="mb-6 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] w-fit max-w-full overflow-x-auto">
+            <div className="mb-6 flex flex-wrap items-center gap-1.5 p-1.5 rounded-[12px] bg-[#131720] border border-white/[0.08] w-fit max-w-full overflow-x-auto">
               {activeHubTabs.map((tab) => {
                 const isTabActive =
                   activePage === tab.id ||
@@ -330,8 +330,8 @@ export default function App() {
                     onClick={() => setActivePage(tab.id)}
                     className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
                       isTabActive
-                        ? 'bg-[#24243B] text-[#F3F4F6] font-semibold border border-[rgba(168,85,247,0.42)]'
-                        : 'text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/45'
+                        ? 'bg-[#1A202C] text-[#F3F4F6] font-semibold border border-white/[0.08]'
+                        : 'text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6] hover:bg-[#1A202C]/45'
                     }`}
                   >
                     {tab.label}

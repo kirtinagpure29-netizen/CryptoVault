@@ -126,7 +126,7 @@ export default function FileUploadPage({
       label: 'File Name',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <FileText size={17} color="#06B6D4" />
+          <FileText size={17} color="#3B82F6" />
           <div>
             <div style={{ fontWeight: 500 }}>{row.name}</div>
             <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
@@ -156,7 +156,7 @@ export default function FileUploadPage({
           style={{ height: '34px', padding: '0 10px' }}
           aria-label={`Remove ${row.name}`}
         >
-          <Trash2 size={15} color="#D946EF" />
+          <Trash2 size={15} color="#EF4444" />
         </Button>
       ),
     },
@@ -255,7 +255,7 @@ export default function FileUploadPage({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
-              <KeyRound size={20} color="#A855F7" />
+              <KeyRound size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.05rem' }}>Set Password</h3>
             </div>
             <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
@@ -307,7 +307,7 @@ export default function FileUploadPage({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <HardDrive size={20} color="#06B6D4" />
+                <HardDrive size={20} color="#3B82F6" />
                 <h3 style={{ fontSize: '1.05rem' }}>Storage</h3>
               </div>
               <Badge variant={stats.insufficientStorage ? 'pink' : 'cyan'}>
@@ -347,7 +347,7 @@ export default function FileUploadPage({
                   color: 'var(--text-primary)',
                 }}
               >
-                <AlertTriangle size={18} color="#D946EF" style={{ flexShrink: 0 }} />
+                <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
                   Not enough storage space. Please remove some files or free up space.
                 </span>
@@ -382,7 +382,7 @@ export default function FileUploadPage({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                  <CheckCircle2 size={18} color="#06B6D4" />
+                  <CheckCircle2 size={18} color="#3B82F6" />
                   <span>Files uploaded securely!</span>
                 </div>
                 <Button
@@ -390,7 +390,7 @@ export default function FileUploadPage({
                   onClick={() => onNavigate?.('files')}
                   style={{ width: '100%', height: '36px', fontSize: '0.83rem' }}
                 >
-                  <FolderOpen size={15} color="#06B6D4" />
+                  <FolderOpen size={15} color="#3B82F6" />
                   View in My Files
                 </Button>
               </div>

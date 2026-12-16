@@ -28,8 +28,8 @@ import { shareApi } from '../../services/api.js';
 const OUTCOME_META = {
   success: {
     label: 'Verified',
-    colorClass: 'text-[#06B6D4]',
-    icon: <ShieldCheck className="w-3.5 h-3.5 text-[#06B6D4] shrink-0" />,
+    colorClass: 'text-[#3B82F6]',
+    icon: <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />,
   },
   blocked: {
     label: 'Blocked',
@@ -38,16 +38,16 @@ const OUTCOME_META = {
   },
   revoked: {
     label: 'Revoked',
-    colorClass: 'text-[#A855F7]',
-    icon: <UserX className="w-3.5 h-3.5 text-[#A855F7] shrink-0" />,
+    colorClass: 'text-[#3B82F6]',
+    icon: <UserX className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />,
   },
 };
 
 function renderEventIcon(category) {
-  if (category === 'unwrap') return <KeyRound className="w-4 h-4 text-[#06B6D4] shrink-0" />;
-  if (category === 'verify') return <ShieldCheck className="w-4 h-4 text-[#D946EF] shrink-0" />;
+  if (category === 'unwrap') return <KeyRound className="w-4 h-4 text-[#3B82F6] shrink-0" />;
+  if (category === 'verify') return <ShieldCheck className="w-4 h-4 text-[#EF4444] shrink-0" />;
   if (category === 'blocked') return <ShieldAlert className="w-4 h-4 text-[#F87171] shrink-0" />;
-  return <Send className="w-4 h-4 text-[#A855F7] shrink-0" />;
+  return <Send className="w-4 h-4 text-[#3B82F6] shrink-0" />;
 }
 
 export const AccessHistoryPage = ({ isRefreshing = false }) => {
@@ -167,7 +167,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
             {renderEventIcon(row.category)}
             <span className="font-medium text-[#F3F4F6]">{row.eventLabel}</span>
           </div>
-          <p className="mt-0.5 text-xs text-[#A1A1B8] font-mono-tabular">
+          <p className="mt-0.5 text-xs text-[#9CA3AF] font-mono-tabular">
             {row.timestamp} · {row.id.toUpperCase()}
           </p>
         </div>
@@ -179,7 +179,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
       render: (row) => (
         <div className="min-w-[180px]">
           <p className="text-sm font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
-          <p className="text-xs text-[#A1A1B8] font-mono-tabular">Drive {row.driveFileId}</p>
+          <p className="text-xs text-[#9CA3AF] font-mono-tabular">Drive {row.driveFileId}</p>
         </div>
       ),
     },
@@ -189,9 +189,9 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
       render: (row) => (
         <div className="min-w-[175px]">
           <p className="text-sm text-[#F3F4F6]">
-            {row.actorName} <span className="text-xs text-[#A1A1B8]">({row.actorRole})</span>
+            {row.actorName} <span className="text-xs text-[#9CA3AF]">({row.actorRole})</span>
           </p>
-          <p className="text-xs text-[#A1A1B8]">{row.actorEmail}</p>
+          <p className="text-xs text-[#9CA3AF]">{row.actorEmail}</p>
         </div>
       ),
     },
@@ -206,7 +206,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
               {meta.icon}
               <span>{meta.label}</span>
             </span>
-            <p className="text-xs text-[#A1A1B8] font-mono-tabular">Tx {row.blockchainTxId}</p>
+            <p className="text-xs text-[#9CA3AF] font-mono-tabular">Tx {row.blockchainTxId}</p>
           </div>
         );
       },
@@ -219,7 +219,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
         <Button
           variant="secondary"
           size="sm"
-          leftIcon={<Eye className="w-3.5 h-3.5 text-[#06B6D4]" />}
+          leftIcon={<Eye className="w-3.5 h-3.5 text-[#3B82F6]" />}
           onClick={(e) => {
             e.stopPropagation();
             setSelectedEvent(row);
@@ -256,7 +256,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
             variant="secondary"
             size="md"
             disabled={filteredEvents.length === 0}
-            leftIcon={<Download className="w-4 h-4 text-[#06B6D4]" />}
+            leftIcon={<Download className="w-4 h-4 text-[#3B82F6]" />}
             onClick={handleExportCsv}
           >
             Export Audit CSV
@@ -265,8 +265,8 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
       />
 
       {exportNotice && (
-        <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(6,182,212,0.40)] flex items-center gap-2.5 text-sm text-[#F3F4F6]">
-          <CheckCircle2 className="w-4 h-4 text-[#06B6D4] shrink-0" />
+        <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.10] flex items-center gap-2.5 text-sm text-[#F3F4F6]">
+          <CheckCircle2 className="w-4 h-4 text-[#3B82F6] shrink-0" />
           <span>{exportNotice}</span>
         </div>
       )}
@@ -274,45 +274,45 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Total Audit Events</span>
-            <History className="w-4 h-4 text-[#A855F7]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Total Audit Events</span>
+            <History className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.total} Events</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Logged across shares &amp; keys</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Logged across shares &amp; keys</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Unwraps &amp; Verifications</span>
-            <KeyRound className="w-4 h-4 text-[#06B6D4]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Unwraps &amp; Verifications</span>
+            <KeyRound className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.decrypted} Verified</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">SHA-256 &amp; private key checks</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">SHA-256 &amp; private key checks</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Blocked Attempts</span>
+            <span className="text-xs font-medium text-[#9CA3AF]">Blocked Attempts</span>
             <ShieldAlert className="w-4 h-4 text-[#F87171]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.blocked} Blocked</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Stopped by ACL or expiry rule</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Stopped by ACL or expiry rule</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Revocations Logged</span>
-            <UserX className="w-4 h-4 text-[#D946EF]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Revocations Logged</span>
+            <UserX className="w-4 h-4 text-[#EF4444]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revoked} Revoked</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Owner-terminated key access</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Owner-terminated key access</p>
           </div>
         </Card>
       </section>
@@ -333,7 +333,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
             <div
               role="tablist"
               aria-label="Filter audit events"
-              className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)]"
+              className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08]"
             >
               {[
                 { id: 'all', label: 'All' },
@@ -352,7 +352,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
                     onClick={() => setCategoryFilter(tab.id)}
                     className={[
                       'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                      active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
+                      active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
                     ].join(' ')}
                   >
                     {tab.label}
@@ -364,7 +364,7 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
             <Button
               variant="secondary"
               size="sm"
-              leftIcon={<ArrowUpDown className="w-3.5 h-3.5 text-[#06B6D4]" />}
+              leftIcon={<ArrowUpDown className="w-3.5 h-3.5 text-[#3B82F6]" />}
               onClick={() =>
                 setSortBy((prev) =>
                   prev === 'newest' ? 'oldest' : prev === 'oldest' ? 'file' : 'newest'
@@ -388,11 +388,11 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
         selectedRowId={selectedEvent?.id ?? null}
         emptyState={
           <Card className="text-center py-12 space-y-3">
-            <History className="w-8 h-8 text-[#A855F7] mx-auto" />
+            <History className="w-8 h-8 text-[#3B82F6] mx-auto" />
             <h2 className="text-base font-semibold text-[#F3F4F6]">
               {events.length === 0 ? 'No sharing events recorded yet' : 'No matching audit events'}
             </h2>
-            <p className="text-sm text-[#A1A1B8]">
+            <p className="text-sm text-[#9CA3AF]">
               {events.length === 0
                 ? 'Sharing events, key unwraps, verifications, and revocations will appear here automatically.'
                 : 'Clear your search filter or switch categories to view all recorded activity.'}
@@ -431,35 +431,35 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
         {selectedEvent && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-                <p className="text-xs text-[#A1A1B8]">Actor</p>
+              <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+                <p className="text-xs text-[#9CA3AF]">Actor</p>
                 <p className="mt-1 font-medium text-[#F3F4F6]">
                   {selectedEvent.actorName} ({selectedEvent.actorRole})
                 </p>
-                <p className="text-xs text-[#A1A1B8]">{selectedEvent.actorEmail}</p>
+                <p className="text-xs text-[#9CA3AF]">{selectedEvent.actorEmail}</p>
               </div>
-              <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-                <p className="text-xs text-[#A1A1B8]">Encrypted File &amp; Tx</p>
+              <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+                <p className="text-xs text-[#9CA3AF]">Encrypted File &amp; Tx</p>
                 <p className="mt-1 font-medium text-[#F3F4F6] truncate">{selectedEvent.fileName}</p>
-                <p className="text-xs font-mono-tabular text-[#06B6D4]">
+                <p className="text-xs font-mono-tabular text-[#3B82F6]">
                   Tx {selectedEvent.blockchainTxId} · {OUTCOME_META[selectedEvent.outcome]?.label}
                 </p>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)] space-y-1">
-              <p className="text-xs text-[#A1A1B8]">Execution Context &amp; Key Fingerprint</p>
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] space-y-1">
+              <p className="text-xs text-[#9CA3AF]">Execution Context &amp; Key Fingerprint</p>
               <p className="text-xs text-[#F3F4F6]">{selectedEvent.clientContext}</p>
-              <p className="text-xs font-mono-tabular text-[#06B6D4]">{selectedEvent.keyFingerprint}</p>
+              <p className="text-xs font-mono-tabular text-[#3B82F6]">{selectedEvent.keyFingerprint}</p>
             </div>
 
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)] space-y-1.5">
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#A1A1B8]">Blockchain File SHA-256 Digest</span>
+                <span className="text-xs text-[#9CA3AF]">Blockchain File SHA-256 Digest</span>
                 <button
                   type="button"
                   onClick={() => handleCopy(selectedEvent.sha256Hash)}
-                  className="inline-flex items-center gap-1 text-xs text-[#06B6D4] hover:text-[#F3F4F6]"
+                  className="inline-flex items-center gap-1 text-xs text-[#3B82F6] hover:text-[#F3F4F6]"
                 >
                   {copiedHash ? (
                     <>
@@ -479,8 +479,8 @@ export const AccessHistoryPage = ({ isRefreshing = false }) => {
               </p>
             </div>
 
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-              <p className="text-xs text-[#A1A1B8]">Audit Trail Notes</p>
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+              <p className="text-xs text-[#9CA3AF]">Audit Trail Notes</p>
               <p className="mt-1 text-xs text-[#F3F4F6] leading-relaxed">{selectedEvent.notes}</p>
             </div>
           </div>

@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
 import { registerMember4Routes } from './member4.js';
+import { registerShareRoutes } from './routes/shareRoutes.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
 
 dotenv.config();
@@ -413,6 +414,7 @@ app.delete('/api/account', requireAuth, async (req, res) => {
 });
 
 registerMember4Routes(app, requireAuth, recordActivity);
+registerShareRoutes(app, requireAuth, sendEmail, recordActivity);
 
 const startServer = async () => {
   try {

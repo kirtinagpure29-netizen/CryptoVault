@@ -110,7 +110,7 @@ export default function DownloadConfirmationPage({
               Back to My Files
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('file-details')}>
-              <Info size={16} color="#06B6D4" />
+              <Info size={16} color="#3B82F6" />
               File Details
             </Button>
           </>
@@ -122,7 +122,7 @@ export default function DownloadConfirmationPage({
         <Card active={isTampered}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <HardDrive size={20} color="#06B6D4" />
+              <HardDrive size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.08rem' }}>Download Confirmation Summary</h3>
             </div>
             <Badge variant={isTampered ? 'pink' : 'cyan'}>
@@ -178,7 +178,7 @@ export default function DownloadConfirmationPage({
                 gap: '10px',
               }}
             >
-              <ShieldCheck size={18} color="#06B6D4" style={{ flexShrink: 0 }} />
+              <ShieldCheck size={18} color="#3B82F6" style={{ flexShrink: 0 }} />
               <span>
                 Tamper detected at <strong>{currentFile.corruptedFragment || 'fragment'}</strong>. Because AIRP Recovery is ON, CryptoVault will automatically recover and re-verify the ciphertext before decrypting.
               </span>
@@ -198,7 +198,7 @@ export default function DownloadConfirmationPage({
                 gap: '10px',
               }}
             >
-              <ShieldAlert size={18} color="#D946EF" style={{ flexShrink: 0 }} />
+              <ShieldAlert size={18} color="#EF4444" style={{ flexShrink: 0 }} />
               <span>
                 Integrity mismatch at <strong>{currentFile.corruptedFragment || 'fragment'}</strong> and AIRP Recovery is OFF. Decryption is blocked because trusted recovery data is unavailable.
               </span>
@@ -210,7 +210,7 @@ export default function DownloadConfirmationPage({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <KeyRound size={20} color="#A855F7" />
+              <KeyRound size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.05rem' }}>Passkey Authorization</h3>
             </div>
             <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
@@ -277,9 +277,9 @@ export default function DownloadConfirmationPage({
                     <span style={{ color: isDone ? 'var(--accent-cyan)' : 'var(--text-primary)' }}>
                       {label}
                     </span>
-                    {isDone && <CheckCircle2 size={16} color="#06B6D4" />}
+                    {isDone && <CheckCircle2 size={16} color="#3B82F6" />}
                     {isRunning && <Loader label="" />}
-                    {!isDone && !isRunning && <Lock size={14} color="#A1A1B8" />}
+                    {!isDone && !isRunning && <Lock size={14} color="#9CA3AF" />}
                   </div>
                 );
               })}
@@ -299,7 +299,7 @@ export default function DownloadConfirmationPage({
                   fontSize: '0.83rem',
                 }}
               >
-                <CheckCircle2 size={17} color="#06B6D4" />
+                <CheckCircle2 size={17} color="#3B82F6" />
                 <span>
                   <strong>{currentFile.name}</strong> verified and decrypted successfully!
                 </span>

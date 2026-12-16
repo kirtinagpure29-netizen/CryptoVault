@@ -147,9 +147,9 @@ export default function SelectFilesManualPage({
           aria-label={`Select ${row.name}`}
         >
           {row.selected ? (
-            <CheckSquare size={17} color="#06B6D4" />
+            <CheckSquare size={17} color="#3B82F6" />
           ) : (
-            <Square size={17} color="#A1A1B8" />
+            <Square size={17} color="#9CA3AF" />
           )}
         </button>
       ),
@@ -160,9 +160,9 @@ export default function SelectFilesManualPage({
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {row.category === 'Images' ? (
-            <ImageIcon size={17} color="#A855F7" />
+            <ImageIcon size={17} color="#3B82F6" />
           ) : (
-            <FileText size={17} color="#06B6D4" />
+            <FileText size={17} color="#3B82F6" />
           )}
           <div>
             <div style={{ fontWeight: 500 }}>{row.name}</div>
@@ -207,7 +207,7 @@ export default function SelectFilesManualPage({
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('select-all')}>
               Switch to Select All
-              <ArrowRight size={16} color="#06B6D4" />
+              <ArrowRight size={16} color="#3B82F6" />
             </Button>
           </>
         }
@@ -221,7 +221,7 @@ export default function SelectFilesManualPage({
                 placeholder="Search files by name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                rightElement={<Search size={16} color="#A1A1B8" />}
+                rightElement={<Search size={16} color="#9CA3AF" />}
               />
             </div>
 
@@ -257,7 +257,7 @@ export default function SelectFilesManualPage({
           <Card active={metrics.insufficient}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <SlidersHorizontal size={19} color="#A855F7" />
+                <SlidersHorizontal size={19} color="#3B82F6" />
                 <h3 style={{ fontSize: '1.05rem' }}>Manual Selection Summary</h3>
               </div>
               <Badge variant={metrics.insufficient ? 'pink' : 'cyan'}>
@@ -307,7 +307,7 @@ export default function SelectFilesManualPage({
                   color: 'var(--text-primary)',
                 }}
               >
-                <AlertTriangle size={18} color="#D946EF" style={{ flexShrink: 0 }} />
+                <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
                   Insufficient storage. Deselect some files, turn AIRP recovery OFF for non-critical files, or free Google Drive space.
                 </span>
@@ -328,7 +328,7 @@ export default function SelectFilesManualPage({
                   gap: '8px',
                 }}
               >
-                <HardDrive size={17} color="#06B6D4" />
+                <HardDrive size={17} color="#3B82F6" />
                 <span>Manual AIRP recovery preferences saved to MongoDB!</span>
               </div>
             )}

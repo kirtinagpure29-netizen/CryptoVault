@@ -116,9 +116,9 @@ export const SAMPLE_VAULT_FILES = [
 ];
 
 const getFileIcon = (category) => {
-  if (category === 'Images') return <ImageIcon size={18} color="#A855F7" />;
-  if (category === 'Archives') return <Archive size={18} color="#D946EF" />;
-  return <FileText size={18} color="#06B6D4" />;
+  if (category === 'Images') return <ImageIcon size={18} color="#3B82F6" />;
+  if (category === 'Archives') return <Archive size={18} color="#EF4444" />;
+  return <FileText size={18} color="#3B82F6" />;
 };
 
 export default function MyFilesPage({
@@ -226,7 +226,7 @@ export default function MyFilesPage({
             title="File Details"
             onClick={() => openAction(row, 'file-details')}
           >
-            <Info size={15} color="#06B6D4" />
+            <Info size={15} color="#3B82F6" />
           </button>
           <button
             type="button"
@@ -234,7 +234,7 @@ export default function MyFilesPage({
             title="Preview File"
             onClick={() => openAction(row, 'file-preview')}
           >
-            <Eye size={15} color="#A855F7" />
+            <Eye size={15} color="#3B82F6" />
           </button>
           <button
             type="button"
@@ -242,7 +242,7 @@ export default function MyFilesPage({
             title="Download & Decrypt"
             onClick={() => openAction(row, 'download-confirm')}
           >
-            <Download size={15} color="#06B6D4" />
+            <Download size={15} color="#3B82F6" />
           </button>
           <button
             type="button"
@@ -250,7 +250,7 @@ export default function MyFilesPage({
             title="Delete File"
             onClick={() => openAction(row, 'delete-confirm')}
           >
-            <Trash2 size={15} color="#D946EF" />
+            <Trash2 size={15} color="#EF4444" />
           </button>
         </div>
       ),
@@ -278,7 +278,7 @@ export default function MyFilesPage({
             <h2 style={{ fontSize: '1.5rem', marginTop: '4px' }}>{vaultStats.totalCount}</h2>
           </div>
           <div className="fm-stat-icon">
-            <FolderOpen size={20} color="#A855F7" />
+            <FolderOpen size={20} color="#3B82F6" />
           </div>
         </Card>
 
@@ -290,7 +290,7 @@ export default function MyFilesPage({
             </h2>
           </div>
           <div className="fm-stat-icon">
-            <HardDrive size={20} color="#06B6D4" />
+            <HardDrive size={20} color="#3B82F6" />
           </div>
         </Card>
 
@@ -302,7 +302,7 @@ export default function MyFilesPage({
             </h2>
           </div>
           <div className="fm-stat-icon">
-            <Link2 size={20} color="#06B6D4" />
+            <Link2 size={20} color="#3B82F6" />
           </div>
         </Card>
 
@@ -312,7 +312,7 @@ export default function MyFilesPage({
             <h2 style={{ fontSize: '1.5rem', marginTop: '4px' }}>{vaultStats.airpCount}</h2>
           </div>
           <div className="fm-stat-icon">
-            <ShieldCheck size={20} color="#D946EF" />
+            <ShieldCheck size={20} color="#EF4444" />
           </div>
         </Card>
       </div>
@@ -325,7 +325,7 @@ export default function MyFilesPage({
               placeholder="Search by file name or CryptoVault ID (e.g., CV-1001)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              rightElement={<Search size={16} color="#A1A1B8" />}
+              rightElement={<Search size={16} color="#9CA3AF" />}
             />
           </div>
 
@@ -437,7 +437,7 @@ export default function MyFilesPage({
                         title="Preview"
                         onClick={() => openAction(file, 'file-preview')}
                       >
-                        <Eye size={15} color="#A855F7" />
+                        <Eye size={15} color="#3B82F6" />
                       </button>
                       <button
                         type="button"
@@ -445,7 +445,7 @@ export default function MyFilesPage({
                         title="Download"
                         onClick={() => openAction(file, 'download-confirm')}
                       >
-                        <Download size={15} color="#06B6D4" />
+                        <Download size={15} color="#3B82F6" />
                       </button>
                       <button
                         type="button"
@@ -453,7 +453,7 @@ export default function MyFilesPage({
                         title="Delete"
                         onClick={() => openAction(file, 'delete-confirm')}
                       >
-                        <Trash2 size={15} color="#D946EF" />
+                        <Trash2 size={15} color="#EF4444" />
                       </button>
                     </div>
                   </div>

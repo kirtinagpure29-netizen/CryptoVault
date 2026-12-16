@@ -31,13 +31,13 @@ const PERMISSION_LABELS = {
 const STATUS_META = {
   active: {
     label: 'Active Grant',
-    colorClass: 'text-[#06B6D4]',
-    icon: <ShieldCheck className="w-3.5 h-3.5 text-[#06B6D4] shrink-0" />,
+    colorClass: 'text-[#3B82F6]',
+    icon: <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />,
   },
   expired: {
     label: 'Expired',
-    colorClass: 'text-[#A855F7]',
-    icon: <Clock className="w-3.5 h-3.5 text-[#A855F7] shrink-0" />,
+    colorClass: 'text-[#3B82F6]',
+    icon: <Clock className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />,
   },
   revoked: {
     label: 'Revoked',
@@ -123,7 +123,7 @@ export function SharedByMePage({ isRefreshing = false }) {
       render: (row) => (
         <div className="min-w-[190px]">
           <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
-          <p className="text-xs text-[#A1A1B8] tabular-nums">
+          <p className="text-xs text-[#9CA3AF] tabular-nums">
             {row.extension} · {row.sizeLabel} · {row.sharedAt}
           </p>
         </div>
@@ -135,7 +135,7 @@ export function SharedByMePage({ isRefreshing = false }) {
       render: (row) => (
         <div className="min-w-[180px]">
           <p className="text-sm text-[#F3F4F6]">{row.recipientName}</p>
-          <p className="text-xs text-[#A1A1B8]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#9CA3AF]">{row.recipientEmail}</p>
         </div>
       ),
     },
@@ -147,7 +147,7 @@ export function SharedByMePage({ isRefreshing = false }) {
           <p className="text-xs font-medium text-[#F3F4F6]">
             {PERMISSION_LABELS[row.permission] || row.permission}
           </p>
-          <p className="text-xs text-[#A1A1B8] tabular-nums">
+          <p className="text-xs text-[#9CA3AF] tabular-nums">
             {row.downloadsCount} retrieval(s)
             {row.expiresAt ? ` · Exp ${row.expiresAt}` : ''}
           </p>
@@ -177,7 +177,7 @@ export function SharedByMePage({ isRefreshing = false }) {
         <Button
           variant="secondary"
           size="sm"
-          leftIcon={<Eye className="w-3.5 h-3.5 text-[#06B6D4]" />}
+          leftIcon={<Eye className="w-3.5 h-3.5 text-[#3B82F6]" />}
           onClick={(e) => {
             e.stopPropagation();
             setSelectedShare(row);
@@ -213,45 +213,45 @@ export function SharedByMePage({ isRefreshing = false }) {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Total Outgoing Shares</span>
-            <Send className="w-4 h-4 text-[#A855F7]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Total Outgoing Shares</span>
+            <Send className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.total} Shares</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Encrypted key-wrapped grants</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Encrypted key-wrapped grants</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Active Grants</span>
-            <ShieldCheck className="w-4 h-4 text-[#06B6D4]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Active Grants</span>
+            <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.active} Active</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Currently decryptable by recipients</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Currently decryptable by recipients</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Unique Recipients</span>
-            <Users className="w-4 h-4 text-[#D946EF]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Unique Recipients</span>
+            <Users className="w-4 h-4 text-[#EF4444]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.uniqueRecipients} Users</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Verified via RSA-OAEP Public Keys</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Verified via RSA-OAEP Public Keys</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Expired / Revoked</span>
-            <UserX className="w-4 h-4 text-[#A855F7]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Expired / Revoked</span>
+            <UserX className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revokedOrExpired} Closed</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Blocked from future retrieval</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Blocked from future retrieval</p>
           </div>
         </Card>
       </section>
@@ -272,7 +272,7 @@ export function SharedByMePage({ isRefreshing = false }) {
             <div
               role="tablist"
               aria-label="Filter outgoing shares"
-              className="flex items-center gap-1 p-1 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)]"
+              className="flex items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08]"
             >
               {[
                 { id: 'all', label: 'All' },
@@ -290,7 +290,7 @@ export function SharedByMePage({ isRefreshing = false }) {
                     onClick={() => setStatusFilter(tab.id)}
                     className={[
                       'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                      active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
+                      active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
                     ].join(' ')}
                   >
                     {tab.label}
@@ -302,7 +302,7 @@ export function SharedByMePage({ isRefreshing = false }) {
             <Button
               variant="secondary"
               size="sm"
-              leftIcon={<ArrowUpDown className="w-3.5 h-3.5 text-[#06B6D4]" />}
+              leftIcon={<ArrowUpDown className="w-3.5 h-3.5 text-[#3B82F6]" />}
               onClick={() =>
                 setSortBy((prev) =>
                   prev === 'newest' ? 'name' : prev === 'name' ? 'downloads' : 'newest'
@@ -323,11 +323,11 @@ export function SharedByMePage({ isRefreshing = false }) {
         selectedRowId={selectedShare?.id ?? null}
         emptyState={
           <Card className="text-center py-12 space-y-3">
-            <Send className="w-8 h-8 text-[#A855F7] mx-auto" />
+            <Send className="w-8 h-8 text-[#3B82F6] mx-auto" />
             <h2 className="text-base font-semibold text-[#F3F4F6]">
               {shares.length === 0 ? 'You have not shared any files yet' : 'No outgoing shares found'}
             </h2>
-            <p className="text-sm text-[#A1A1B8]">
+            <p className="text-sm text-[#9CA3AF]">
               {shares.length === 0
                 ? 'Go to Share File or Share with Email to share an encrypted file.'
                 : 'Adjust your search or status filter to see all shared files.'}
@@ -379,29 +379,29 @@ export function SharedByMePage({ isRefreshing = false }) {
         {selectedShare && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-                <p className="text-xs text-[#A1A1B8]">Recipient</p>
+              <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+                <p className="text-xs text-[#9CA3AF]">Recipient</p>
                 <p className="mt-1 font-medium text-[#F3F4F6]">{selectedShare.recipientName}</p>
-                <p className="text-xs text-[#A1A1B8]">{selectedShare.recipientEmail}</p>
+                <p className="text-xs text-[#9CA3AF]">{selectedShare.recipientEmail}</p>
               </div>
-              <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-                <p className="text-xs text-[#A1A1B8]">Permission &amp; Status</p>
+              <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+                <p className="text-xs text-[#9CA3AF]">Permission &amp; Status</p>
                 <p className="mt-1 font-medium text-[#F3F4F6]">
                   {PERMISSION_LABELS[selectedShare.permission] || selectedShare.permission}
                 </p>
-                <p className="text-xs text-[#06B6D4]">
+                <p className="text-xs text-[#3B82F6]">
                   {STATUS_META[selectedShare.status]?.label} · {selectedShare.downloadsCount} retrieval(s)
                 </p>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)] space-y-1.5">
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#A1A1B8]">Wrapped AES Key Reference</span>
+                <span className="text-xs text-[#9CA3AF]">Wrapped AES Key Reference</span>
                 <button
                   type="button"
                   onClick={() => handleCopy(selectedShare.wrappedAesKeyPreview)}
-                  className="inline-flex items-center gap-1 text-xs text-[#06B6D4] hover:text-[#F3F4F6]"
+                  className="inline-flex items-center gap-1 text-xs text-[#3B82F6] hover:text-[#F3F4F6]"
                 >
                   {copiedKey ? (
                     <>
@@ -416,13 +416,13 @@ export function SharedByMePage({ isRefreshing = false }) {
                   )}
                 </button>
               </div>
-              <p className="text-xs font-mono-tabular text-[#06B6D4] break-all">
+              <p className="text-xs font-mono-tabular text-[#3B82F6] break-all">
                 {selectedShare.wrappedAesKeyPreview}
               </p>
             </div>
 
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)] space-y-1">
-              <p className="text-xs text-[#A1A1B8]">Blockchain File Hash (SHA-256)</p>
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] space-y-1">
+              <p className="text-xs text-[#9CA3AF]">Blockchain File Hash (SHA-256)</p>
               <p className="text-xs font-mono-tabular text-[#F3F4F6] break-all">
                 {selectedShare.sha256Hash}
               </p>

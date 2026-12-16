@@ -67,10 +67,10 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
       header: 'Device & Browser',
       render: (row) => (
         <div className="flex items-center gap-2.5">
-          <Laptop className="w-4 h-4 text-[#06B6D4] shrink-0" />
+          <Laptop className="w-4 h-4 text-[#3B82F6] shrink-0" />
           <div>
             <p className="text-sm font-medium text-[#F3F4F6]">{row.device}</p>
-            <p className="text-xs text-[#A1A1B8]">{row.location}</p>
+            <p className="text-xs text-[#9CA3AF]">{row.location}</p>
           </div>
         </div>
       ),
@@ -79,7 +79,7 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
       key: 'ipAddress',
       header: 'IP Address',
       render: (row) => (
-        <span className="tabular-data text-xs text-[#A1A1B8]">
+        <span className="tabular-data text-xs text-[#9CA3AF]">
           {row.ipAddress}
         </span>
       ),
@@ -99,13 +99,13 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
       align: 'right',
       render: (row) =>
         row.current ? (
-          <span className="text-xs font-medium text-[#06B6D4]">Active</span>
+          <span className="text-xs font-medium text-[#3B82F6]">Active</span>
         ) : (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleRevoke(row.id)}
-            icon={<Trash2 className="w-3.5 h-3.5 text-[#D946EF]" />}
+            icon={<Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />}
           >
             Revoke
           </Button>
@@ -124,8 +124,8 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <Card padding="lg" active>
           <div className="flex flex-col items-center text-center">
-            <div className="w-20 h-20 rounded-[18px] bg-gradient-to-br from-[#A855F7] to-[#06B6D4] p-[2px] shadow-[0_0_24px_-4px_rgba(168,85,247,0.45)]">
-              <div className="w-full h-full rounded-[16px] bg-[#11121F] flex items-center justify-center text-xl font-bold text-[#F3F4F6]">
+            <div className="w-20 h-20 rounded-[18px] bg-[#2563EB] hover:bg-[#1D4ED8] p-[2px] shadow-sm">
+              <div className="w-full h-full rounded-[16px] bg-[#0E1117] flex items-center justify-center text-xl font-bold text-[#F3F4F6]">
                 {initials || 'CV'}
               </div>
             </div>
@@ -133,27 +133,27 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
             <h2 className="text-lg font-bold text-[#F3F4F6] mt-4">
               {user.fullName}
             </h2>
-            <p className="text-xs text-[#06B6D4] tabular-data mt-0.5">
+            <p className="text-xs text-[#3B82F6] tabular-data mt-0.5">
               @{user.handle}
             </p>
-            <p className="text-xs text-[#A1A1B8] mt-1">
+            <p className="text-xs text-[#9CA3AF] mt-1">
               {user.role} · {user.department}
             </p>
           </div>
 
-          <dl className="mt-6 pt-5 border-t border-[rgba(168,85,247,0.16)] space-y-3 text-xs">
+          <dl className="mt-6 pt-5 border-t border-white/[0.08] space-y-3 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#A1A1B8]">Email</dt>
+              <dt className="text-[#9CA3AF]">Email</dt>
               <dd className="text-[#F3F4F6] truncate">{user.email}</dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#A1A1B8]">Verification</dt>
-              <dd className="text-[#06B6D4] font-semibold">
+              <dt className="text-[#9CA3AF]">Verification</dt>
+              <dd className="text-[#3B82F6] font-semibold">
                 {user.emailVerified ? 'Verified' : 'Unverified'}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#A1A1B8]">Member Since</dt>
+              <dt className="text-[#9CA3AF]">Member Since</dt>
               <dd className="tabular-data text-[#F3F4F6]">{user.createdAt}</dd>
             </div>
           </dl>
@@ -199,10 +199,10 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
               rows={3}
             />
 
-            {error && <p className="text-xs text-[#D946EF]">{error}</p>}
+            {error && <p className="text-xs text-[#EF4444]">{error}</p>}
 
             <div className="flex items-center justify-between gap-4 pt-2">
-              <div className="text-xs text-[#06B6D4] flex items-center gap-1.5 min-h-[20px]">
+              <div className="text-xs text-[#3B82F6] flex items-center gap-1.5 min-h-[20px]">
                 {saved && (
                   <>
                     <CheckCircle2 className="w-4 h-4" />

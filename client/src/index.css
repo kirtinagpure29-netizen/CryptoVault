@@ -3,6 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  color-scheme: light;
+
   --bg-primary: #F1F5F9;
   --bg-secondary: #FFFFFF;
   --bg-card: #FFFFFF;
@@ -37,6 +39,8 @@
 }
 
 html.dark {
+  color-scheme: dark;
+
   --bg-primary: #090B10;
   --bg-secondary: #0E1117;
   --bg-card: #131720;
@@ -74,6 +78,11 @@ html.dark {
 
   * {
     box-sizing: border-box;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: #2563EB;
   }
 
   .dark input:-webkit-autofill,

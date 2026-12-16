@@ -91,7 +91,7 @@ export default function DeleteConfirmationPage({
             </Button>
             {!deleted && (
               <Button variant="secondary" onClick={() => onNavigate?.('file-details')}>
-                <Info size={16} color="#06B6D4" />
+                <Info size={16} color="#3B82F6" />
                 View File Details
               </Button>
             )}
@@ -102,7 +102,7 @@ export default function DeleteConfirmationPage({
       <div className="fm-delete-grid">
         <Card active={!deleted}>
           <div className="fm-delete-alert-box">
-            <AlertTriangle size={20} color="#D946EF" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <AlertTriangle size={20} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
               <strong>Are you sure you want to permanently delete "{currentFile.name}"?</strong>
               <div style={{ marginTop: '4px', color: 'var(--text-secondary)' }}>
@@ -117,7 +117,7 @@ export default function DeleteConfirmationPage({
 
           <div className="fm-delete-impact-list">
             <div className="fm-delete-impact-item">
-              <HardDrive size={19} color="#06B6D4" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <HardDrive size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                   1. Google Drive Ciphertext & AIRP Data Purged
@@ -133,7 +133,7 @@ export default function DeleteConfirmationPage({
             </div>
 
             <div className="fm-delete-impact-item">
-              <KeyRound size={19} color="#D946EF" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <KeyRound size={19} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                   2. 2-of-2 System Share & MongoDB Metadata Destroyed
@@ -145,7 +145,7 @@ export default function DeleteConfirmationPage({
             </div>
 
             <div className="fm-delete-impact-item">
-              <Link2 size={19} color="#A855F7" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <Link2 size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                   3. Blockchain Record Marked Revoked
@@ -192,7 +192,7 @@ export default function DeleteConfirmationPage({
                   marginBottom: '16px',
                 }}
               >
-                <CheckCircle2 size={19} color="#06B6D4" />
+                <CheckCircle2 size={19} color="#3B82F6" />
                 <span>
                   <strong>{currentFile.name}</strong> has been permanently removed from your vault.
                 </span>

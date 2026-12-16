@@ -15,11 +15,11 @@ export function LoadingState({
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
-            className="rounded-[14px] bg-[#24243B] border border-[rgba(168,85,247,0.18)] p-5 space-y-3"
+            className="rounded-[14px] bg-[#1A202C] border border-white/[0.08] p-5 space-y-3"
           >
-            <div className="h-3 w-24 rounded bg-[#1B1C2E] animate-pulse" />
-            <div className="h-7 w-28 rounded bg-[#1B1C2E] animate-pulse" />
-            <div className="h-3 w-36 rounded bg-[#1B1C2E] animate-pulse" />
+            <div className="h-3 w-24 rounded bg-[#131720] animate-pulse" />
+            <div className="h-7 w-28 rounded bg-[#131720] animate-pulse" />
+            <div className="h-3 w-36 rounded bg-[#131720] animate-pulse" />
           </div>
         ))}
       </div>
@@ -32,12 +32,12 @@ export function LoadingState({
         {Array.from({ length: rows }).map((_, index) => (
           <div
             key={index}
-            className="h-11 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.12)] px-4 flex items-center justify-between gap-4"
+            className="h-11 rounded-[10px] bg-[#131720] border border-white/[0.08] px-4 flex items-center justify-between gap-4"
           >
-            <div className="h-3 w-28 rounded bg-[#24243B] animate-pulse" />
-            <div className="h-3 w-48 rounded bg-[#24243B] animate-pulse hidden sm:block" />
-            <div className="h-3 w-20 rounded bg-[#24243B] animate-pulse" />
-            <div className="h-3 w-16 rounded bg-[#24243B] animate-pulse" />
+            <div className="h-3 w-28 rounded bg-[#1A202C] animate-pulse" />
+            <div className="h-3 w-48 rounded bg-[#1A202C] animate-pulse hidden sm:block" />
+            <div className="h-3 w-20 rounded bg-[#1A202C] animate-pulse" />
+            <div className="h-3 w-16 rounded bg-[#1A202C] animate-pulse" />
           </div>
         ))}
       </div>
@@ -50,11 +50,11 @@ export function LoadingState({
       role="status"
       aria-live="polite"
     >
-      <div className="w-11 h-11 rounded-[12px] bg-[#24243B] border border-[rgba(168,85,247,0.3)] shadow-[0_0_20px_-4px_rgba(168,85,247,0.35)] flex items-center justify-center mb-3">
-        <Loader2 className="w-5 h-5 text-[#A855F7] animate-spin" />
+      <div className="w-11 h-11 rounded-[12px] bg-[#1A202C] border border-white/[0.08] shadow-sm flex items-center justify-center mb-3">
+        <Loader2 className="w-5 h-5 text-[#3B82F6] animate-spin" />
       </div>
       <p className="text-sm font-medium text-[#F3F4F6]">{label}</p>
-      <p className="text-xs text-[#A1A1B8] mt-1">
+      <p className="text-xs text-[#9CA3AF] mt-1">
         Verifying encrypted workspace session
       </p>
     </div>

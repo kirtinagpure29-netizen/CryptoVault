@@ -99,9 +99,9 @@ export default function SelectAllFilesPage({
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           {row.category === 'Images' ? (
-            <ImageIcon size={17} color="#A855F7" />
+            <ImageIcon size={17} color="#3B82F6" />
           ) : (
-            <FileText size={17} color="#06B6D4" />
+            <FileText size={17} color="#3B82F6" />
           )}
           <div>
             <div style={{ fontWeight: 500 }}>{row.name}</div>
@@ -144,7 +144,7 @@ export default function SelectAllFilesPage({
               Back to Upload
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('select-manual')}>
-              <SlidersHorizontal size={16} color="#06B6D4" />
+              <SlidersHorizontal size={16} color="#3B82F6" />
               Select Manually Instead
             </Button>
           </>
@@ -154,7 +154,7 @@ export default function SelectAllFilesPage({
       <div className="fm-all-grid">
         <Card>
           <div className="fm-all-banner">
-            <Info size={19} color="#06B6D4" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <Info size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
               <strong>All {summary.count} files selected ({summary.totalFragments} total logical fragments).</strong>{' '}
               Enabling full-batch AIRP recovery protects every file against fragment tampering, with storage requirements verified below before proceeding.
@@ -172,7 +172,7 @@ export default function SelectAllFilesPage({
           <Card active={summary.insufficient}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <HardDrive size={20} color="#06B6D4" />
+                <HardDrive size={20} color="#3B82F6" />
                 <h3 style={{ fontSize: '1.05rem' }}>Select All Storage Estimate</h3>
               </div>
               <Badge variant={summary.insufficient ? 'pink' : 'cyan'}>
@@ -240,7 +240,7 @@ export default function SelectAllFilesPage({
                   fontSize: '0.82rem',
                 }}
               >
-                <AlertTriangle size={18} color="#D946EF" style={{ flexShrink: 0 }} />
+                <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
                   Insufficient Google Drive storage for Select All recovery. Switch to <strong>Select Manually</strong> or free additional Drive storage.
                 </span>
@@ -261,7 +261,7 @@ export default function SelectAllFilesPage({
                   fontSize: '0.83rem',
                 }}
               >
-                <CheckCircle2 size={17} color="#06B6D4" />
+                <CheckCircle2 size={17} color="#3B82F6" />
                 <span>AIRP recovery updated in MongoDB for all {summary.count} files!</span>
               </div>
             )}

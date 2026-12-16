@@ -91,7 +91,7 @@ export function EmailVerificationPage({
         <button
           type="button"
           onClick={() => onNavigateAuth('login')}
-          className="inline-flex items-center gap-1.5 font-medium text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 font-medium text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Sign In</span>
@@ -99,10 +99,10 @@ export function EmailVerificationPage({
       }
     >
       <form onSubmit={handleVerify} className="space-y-5">
-        <div className="p-3.5 rounded-[12px] bg-[#11121F]/70 border border-[rgba(168,85,247,0.22)]">
+        <div className="p-3.5 rounded-[12px] bg-[#0E1117]/70 border border-white/[0.08]">
           <div className="flex items-center gap-3">
-            <MailCheck className="w-5 h-5 text-[#06B6D4] shrink-0" />
-            <span className="text-xs text-[#A1A1B8] truncate">
+            <MailCheck className="w-5 h-5 text-[#3B82F6] shrink-0" />
+            <span className="text-xs text-[#9CA3AF] truncate">
               Verification code sent to:{' '}
               <strong className="text-[#F3F4F6] font-medium">{email}</strong>
             </span>
@@ -126,19 +126,19 @@ export function EmailVerificationPage({
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 onPaste={handlePaste}
                 aria-label={`Verification digit ${index + 1}`}
-                className="h-12 w-full rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.28)] text-center text-lg font-semibold tabular-data text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#A855F7]/45 focus:border-[#A855F7] transition-all"
+                className="h-12 w-full rounded-[10px] bg-[#131720] border border-white/[0.08] text-center text-lg font-semibold tabular-data text-[#F3F4F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/45 focus:border-[#3B82F6] transition-all"
               />
             ))}
           </div>
           {error && (
-            <p className="mt-2 text-xs text-[#D946EF]" role="alert">
+            <p className="mt-2 text-xs text-[#EF4444]" role="alert">
               {error}
             </p>
           )}
         </div>
 
         {resentNotice && (
-          <div className="flex items-center gap-2 text-xs text-[#06B6D4]">
+          <div className="flex items-center gap-2 text-xs text-[#3B82F6]">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>A fresh 6-digit code has been sent to your email.</span>
           </div>
@@ -161,7 +161,7 @@ export function EmailVerificationPage({
             size="md"
             disabled={cooldown > 0}
             onClick={handleResend}
-            icon={<RefreshCw className="w-3.5 h-3.5 text-[#06B6D4]" />}
+            icon={<RefreshCw className="w-3.5 h-3.5 text-[#3B82F6]" />}
             className="w-full"
           >
             {cooldown > 0

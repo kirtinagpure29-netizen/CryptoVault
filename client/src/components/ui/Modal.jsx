@@ -37,15 +37,15 @@ export function Modal({
       aria-labelledby="modal-title"
     >
       <div
-        className="fixed inset-0 bg-[#11121F]/80 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-[#0E1117]/80 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
       <div
-        className={`relative z-10 w-full ${SIZE_CLASSES[size]} rounded-[16px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.35)] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),0_0_28px_-6px_rgba(168,85,247,0.28)] overflow-hidden`}
+        className={`relative z-10 w-full ${SIZE_CLASSES[size]} rounded-[16px] bg-[#131720] border border-white/[0.08] shadow-sm overflow-hidden`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-[rgba(168,85,247,0.18)] bg-[#24243B]/60">
+        <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-white/[0.08] bg-[#1A202C]/60">
           <div className="min-w-0">
             <h2
               id="modal-title"
@@ -54,14 +54,14 @@ export function Modal({
               {title}
             </h2>
             {subtitle && (
-              <p className="text-xs text-[#A1A1B8] mt-1">{subtitle}</p>
+              <p className="text-xs text-[#9CA3AF] mt-1">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#A1A1B8] hover:text-[#F3F4F6] hover:bg-[#24243B] border border-transparent hover:border-[rgba(168,85,247,0.25)] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"
+            className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1A202C] border border-transparent hover:border-white/[0.08] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -70,7 +70,7 @@ export function Modal({
         <div className="px-6 py-5 max-h-[70vh] overflow-y-auto">{children}</div>
 
         {footer && (
-          <div className="px-6 py-4 border-t border-[rgba(168,85,247,0.18)] bg-[#11121F]/40 flex items-center justify-end gap-3">
+          <div className="px-6 py-4 border-t border-white/[0.08] bg-[#0E1117]/40 flex items-center justify-end gap-3">
             {footer}
           </div>
         )}

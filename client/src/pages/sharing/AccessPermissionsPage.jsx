@@ -24,17 +24,17 @@ const PERMISSION_META = {
   download_decrypt: {
     label: 'Download & Decrypt',
     description: 'Recipient can unwrap AES key, verify SHA-256, and download.',
-    colorClass: 'text-[#06B6D4]',
+    colorClass: 'text-[#3B82F6]',
   },
   view_verify: {
     label: 'Verify & Read-Only',
     description: 'Recipient can verify hash and preview inside vault without download.',
-    colorClass: 'text-[#A855F7]',
+    colorClass: 'text-[#3B82F6]',
   },
   time_limited: {
     label: 'Time-Limited Access',
     description: 'Access automatically locks after the configured expiry date.',
-    colorClass: 'text-[#D946EF]',
+    colorClass: 'text-[#EF4444]',
   },
 };
 
@@ -131,7 +131,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
       render: (row) => (
         <div className="min-w-[190px]">
           <p className="font-medium text-[#F3F4F6] truncate max-w-[230px]">{row.fileName}</p>
-          <p className="text-xs text-[#A1A1B8] font-mono-tabular">Drive {row.driveFileId}</p>
+          <p className="text-xs text-[#9CA3AF] font-mono-tabular">Drive {row.driveFileId}</p>
         </div>
       ),
     },
@@ -141,7 +141,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
       render: (row) => (
         <div className="min-w-[180px]">
           <p className="text-sm text-[#F3F4F6]">{row.recipientName}</p>
-          <p className="text-xs text-[#A1A1B8]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#9CA3AF]">{row.recipientEmail}</p>
         </div>
       ),
     },
@@ -153,7 +153,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         return (
           <div className="whitespace-nowrap">
             <span className={`text-xs font-medium ${meta.colorClass}`}>{meta.label}</span>
-            <p className="text-xs text-[#A1A1B8] tabular-nums">
+            <p className="text-xs text-[#9CA3AF] tabular-nums">
               {row.expiresAt ? `Expires ${row.expiresAt}` : 'No expiry'}
             </p>
           </div>
@@ -170,7 +170,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
               ? `${row.downloadsUsed} / Unlimited`
               : `${row.downloadsUsed} / ${row.maxDownloads} downloads`}
           </p>
-          <p className="text-xs text-[#A1A1B8]">
+          <p className="text-xs text-[#9CA3AF]">
             {row.requireChainVerification ? 'SHA-256 Chain Check Required' : 'Standard Decrypt'}
           </p>
         </div>
@@ -184,7 +184,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         <Button
           variant="secondary"
           size="sm"
-          leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-[#06B6D4]" />}
+          leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-[#3B82F6]" />}
           onClick={(e) => {
             e.stopPropagation();
             openEditModal(row);
@@ -217,7 +217,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         description="Manage decryption rights, download limits, expiration schedules, and mandatory blockchain SHA-256 verification for every shared file."
         actions={
           savedMessage ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#06B6D4]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6]">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{savedMessage}</span>
             </span>
@@ -228,47 +228,47 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Active Share Rules</span>
-            <ShieldCheck className="w-4 h-4 text-[#A855F7]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Active Share Rules</span>
+            <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.total} Rules</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Per-recipient wrapped AES keys</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Per-recipient wrapped AES keys</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Download &amp; Decrypt</span>
-            <Download className="w-4 h-4 text-[#06B6D4]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Download &amp; Decrypt</span>
+            <Download className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.downloadAllowed} Grants</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Full local decryption permitted</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Full local decryption permitted</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Time-Limited Policies</span>
-            <Clock className="w-4 h-4 text-[#D946EF]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Time-Limited Policies</span>
+            <Clock className="w-4 h-4 text-[#EF4444]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.timeLimited} Grants</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Auto-expiring access windows</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Auto-expiring access windows</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Chain Verification Enforced</span>
-            <Lock className="w-4 h-4 text-[#06B6D4]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Chain Verification Enforced</span>
+            <Lock className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
               {stats.chainEnforced} / {stats.total}
             </p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Requires Solidity SHA-256 match</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Requires Solidity SHA-256 match</p>
           </div>
         </Card>
       </section>
@@ -288,7 +288,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
           <div
             role="tablist"
             aria-label="Filter permission levels"
-            className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)]"
+            className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08]"
           >
             {[
               { id: 'all', label: 'All Rules' },
@@ -306,7 +306,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
                   onClick={() => setFilterType(tab.id)}
                   className={[
                     'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
+                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
                   ].join(' ')}
                 >
                   {tab.label}
@@ -325,11 +325,11 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         selectedRowId={editingRule?.id ?? null}
         emptyState={
           <Card className="text-center py-12 space-y-3">
-            <Eye className="w-8 h-8 text-[#A855F7] mx-auto" />
+            <Eye className="w-8 h-8 text-[#3B82F6] mx-auto" />
             <h2 className="text-base font-semibold text-[#F3F4F6]">
               {rules.length === 0 ? 'No active share rules yet' : 'No matching permission rules'}
             </h2>
-            <p className="text-sm text-[#A1A1B8]">
+            <p className="text-sm text-[#9CA3AF]">
               {rules.length === 0
                 ? 'Share a file first to configure recipient permissions and download quotas.'
                 : 'Clear your search or switch filter tabs to view all active access policies.'}
@@ -371,7 +371,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         {editingRule && (
           <form id="edit-permission-form" onSubmit={handleSaveRule} className="space-y-5">
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#A1A1B8]">Permission Level</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">Permission Level</label>
               <div className="space-y-2">
                 {Object.keys(PERMISSION_META).map((key) => {
                   const active = draftPermission === key;
@@ -384,12 +384,12 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
                       className={[
                         'w-full text-left p-3 rounded-[10px] border transition-colors',
                         active
-                          ? 'bg-[#1B1C2E] border-[#A855F7]/70'
-                          : 'bg-[#1B1C2E]/45 border-[rgba(168,85,247,0.16)] hover:border-[rgba(168,85,247,0.38)]',
+                          ? 'bg-[#131720] border-[#3B82F6]/70'
+                          : 'bg-[#131720]/45 border-white/[0.08] hover:border-white/[0.08]',
                       ].join(' ')}
                     >
                       <p className="text-sm font-medium text-[#F3F4F6]">{meta.label}</p>
-                      <p className="mt-0.5 text-xs text-[#A1A1B8]">{meta.description}</p>
+                      <p className="mt-0.5 text-xs text-[#9CA3AF]">{meta.description}</p>
                     </button>
                   );
                 })}
@@ -406,7 +406,7 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
             )}
 
             <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#A1A1B8]">Maximum Download Limit</label>
+              <label className="block text-xs font-medium text-[#9CA3AF]">Maximum Download Limit</label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   { id: '1', label: '1 Download' },
@@ -423,8 +423,8 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
                       className={[
                         'px-3 py-2 rounded-[8px] text-xs font-medium border transition-colors',
                         active
-                          ? 'bg-[#1B1C2E] border-[#06B6D4] text-[#06B6D4]'
-                          : 'bg-[#1B1C2E]/50 border-[rgba(168,85,247,0.16)] text-[#A1A1B8] hover:text-[#F3F4F6]',
+                          ? 'bg-[#131720] border-[#3B82F6] text-[#3B82F6]'
+                          : 'bg-[#131720]/50 border-white/[0.08] text-[#9CA3AF] hover:text-[#F3F4F6]',
                       ].join(' ')}
                     >
                       {opt.label}
@@ -437,11 +437,11 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
             <button
               type="button"
               onClick={() => setDraftRequireChain((prev) => !prev)}
-              className="w-full p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.20)] flex items-center justify-between gap-3 text-left"
+              className="w-full p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] flex items-center justify-between gap-3 text-left"
             >
               <div>
                 <p className="text-sm font-medium text-[#F3F4F6]">Enforce Blockchain SHA-256 Verification</p>
-                <p className="text-xs text-[#A1A1B8]">
+                <p className="text-xs text-[#9CA3AF]">
                   Block download unless decrypted file matches smart contract hash.
                 </p>
               </div>
@@ -449,8 +449,8 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
                 className={[
                   'w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center',
                   draftRequireChain
-                    ? 'bg-[#A855F7] justify-end'
-                    : 'bg-[#24243B] justify-start border border-[rgba(168,85,247,0.3)]',
+                    ? 'bg-[#3B82F6] justify-end'
+                    : 'bg-[#1A202C] justify-start border border-white/[0.08]',
                 ].join(' ')}
               >
                 <span className="w-5 h-5 rounded-full bg-[#F3F4F6]" />

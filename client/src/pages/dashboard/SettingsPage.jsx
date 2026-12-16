@@ -18,10 +18,10 @@ function ToggleSwitch({ checked, onToggle, label }) {
       aria-checked={checked}
       aria-label={label}
       onClick={onToggle}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] ${
         checked
-          ? 'bg-gradient-to-r from-[#A855F7] to-[#D946EF] border-transparent shadow-[0_0_14px_-2px_rgba(168,85,247,0.6)]'
-          : 'bg-[#11121F] border-[rgba(168,85,247,0.32)]'
+          ? 'bg-[#2563EB] hover:bg-[#1D4ED8] border-transparent shadow-sm'
+          : 'bg-[#0E1117] border-white/[0.08]'
       }`}
     >
       <span
@@ -146,11 +146,11 @@ export function SettingsPage({
             />
 
             {passwordError && (
-              <p className="text-xs text-[#D946EF]">{passwordError}</p>
+              <p className="text-xs text-[#EF4444]">{passwordError}</p>
             )}
 
             <div className="flex items-center justify-between gap-4 pt-2">
-              <div className="text-xs text-[#06B6D4] flex items-center gap-1.5 min-h-[20px]">
+              <div className="text-xs text-[#3B82F6] flex items-center gap-1.5 min-h-[20px]">
                 {passwordSaved && (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
@@ -174,7 +174,7 @@ export function SettingsPage({
           subtitle="Control multi-factor verification and session timeout preferences."
           footer={
             <>
-              <div className="text-xs text-[#06B6D4] flex items-center gap-1.5 min-h-[20px]">
+              <div className="text-xs text-[#3B82F6] flex items-center gap-1.5 min-h-[20px]">
                 {prefsSaved && (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
@@ -198,7 +198,7 @@ export function SettingsPage({
                 <p className="text-sm font-medium text-[#F3F4F6]">
                   Two-Factor Authentication (2FA)
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-0.5">
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
                   Require a verification code on every new device login.
                 </p>
               </div>
@@ -213,12 +213,12 @@ export function SettingsPage({
               />
             </div>
 
-            <div className="pt-4 border-t border-[rgba(168,85,247,0.14)] flex items-center justify-between gap-4">
+            <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-[#F3F4F6]">
                   Login Alert Emails
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-0.5">
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
                   Receive an email alert when a new IP address signs in.
                 </p>
               </div>
@@ -231,12 +231,12 @@ export function SettingsPage({
               />
             </div>
 
-            <div className="pt-4 border-t border-[rgba(168,85,247,0.14)] flex items-center justify-between gap-4">
+            <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-[#F3F4F6]">
                   Weekly Security Digest
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-0.5">
+                <p className="text-xs text-[#9CA3AF] mt-0.5">
                   Summary of account sign-ins and active session hygiene.
                 </p>
               </div>
@@ -251,7 +251,7 @@ export function SettingsPage({
               />
             </div>
 
-            <div className="pt-4 border-t border-[rgba(168,85,247,0.14)]">
+            <div className="pt-4 border-t border-white/[0.08]">
               <Select
                 label="Idle Session Timeout"
                 value={settings.sessionTimeoutMinutes}
@@ -276,8 +276,8 @@ export function SettingsPage({
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-[#D946EF] shrink-0 mt-0.5" />
-            <p className="text-xs text-[#A1A1B8] leading-relaxed max-w-xl">
+            <AlertTriangle className="w-5 h-5 text-[#EF4444] shrink-0 mt-0.5" />
+            <p className="text-xs text-[#9CA3AF] leading-relaxed max-w-xl">
               Closing your account immediately signs out all connected devices and removes your authentication record.
             </p>
           </div>
@@ -312,7 +312,7 @@ export function SettingsPage({
         }
       >
         <div className="space-y-4">
-          <p className="text-xs text-[#A1A1B8] leading-relaxed">
+          <p className="text-xs text-[#9CA3AF] leading-relaxed">
             Type <strong className="text-[#F3F4F6]">DELETE</strong> below to confirm account deactivation.
           </p>
           <Input

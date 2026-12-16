@@ -13,7 +13,7 @@ export function AppLayout({
   const [isOpenMobile, setIsOpenMobile] = useState(false);
 
   return (
-    <div className="min-h-screen flex bg-[#11121F] text-[#F3F4F6]">
+    <div className="min-h-screen flex bg-[#0E1117] text-[#F3F4F6]">
       <Sidebar
         activeNav={activeNav}
         onSelectNav={onSelectNav}

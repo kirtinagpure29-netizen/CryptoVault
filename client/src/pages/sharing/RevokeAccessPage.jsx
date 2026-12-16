@@ -129,7 +129,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
             checked={checked}
             onClick={(e) => e.stopPropagation()}
             onChange={() => toggleSelection(row.id)}
-            className="w-4 h-4 rounded accent-[#A855F7] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            className="w-4 h-4 rounded accent-[#3B82F6] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
           />
         );
       },
@@ -140,7 +140,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       render: (row) => (
         <div className="min-w-[185px]">
           <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
-          <p className="text-xs text-[#A1A1B8] font-mono-tabular">
+          <p className="text-xs text-[#9CA3AF] font-mono-tabular">
             {row.extension} · Drive {row.driveFileId}
           </p>
         </div>
@@ -152,7 +152,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       render: (row) => (
         <div className="min-w-[175px]">
           <p className="text-sm text-[#F3F4F6]">{row.recipientName}</p>
-          <p className="text-xs text-[#A1A1B8]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#9CA3AF]">{row.recipientEmail}</p>
         </div>
       ),
     },
@@ -164,7 +164,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <p className="text-xs font-medium text-[#F3F4F6]">
             {PERMISSION_LABELS[row.permission] || row.permission}
           </p>
-          <p className="text-xs text-[#A1A1B8] tabular-nums">
+          <p className="text-xs text-[#9CA3AF] tabular-nums">
             {row.downloadsCount} retrieval(s) · Shared {row.sharedAt}
           </p>
         </div>
@@ -175,8 +175,8 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       header: 'ACL Status',
       render: (row) =>
         row.status === 'active' ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#06B6D4] whitespace-nowrap">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#06B6D4] shrink-0" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
             <span>Active Grant</span>
           </span>
         ) : (
@@ -185,7 +185,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
               <UserX className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
               <span>{row.status === 'expired' ? 'Expired' : 'Revoked'}</span>
             </span>
-            {row.revokedAt && <p className="text-xs text-[#A1A1B8] tabular-nums">{row.revokedAt}</p>}
+            {row.revokedAt && <p className="text-xs text-[#9CA3AF] tabular-nums">{row.revokedAt}</p>}
           </div>
         ),
     },
@@ -210,7 +210,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <Button
             variant="secondary"
             size="sm"
-            leftIcon={<Eye className="w-3.5 h-3.5 text-[#A1A1B8]" />}
+            leftIcon={<Eye className="w-3.5 h-3.5 text-[#9CA3AF]" />}
             onClick={(e) => {
               e.stopPropagation();
               setInspectGrant(row);
@@ -261,8 +261,8 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       />
 
       {bannerMessage && (
-        <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(6,182,212,0.40)] flex items-center gap-2.5 text-sm text-[#F3F4F6]">
-          <CheckCircle2 className="w-4 h-4 text-[#06B6D4] shrink-0" />
+        <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.10] flex items-center gap-2.5 text-sm text-[#F3F4F6]">
+          <CheckCircle2 className="w-4 h-4 text-[#3B82F6] shrink-0" />
           <span>{bannerMessage}</span>
         </div>
       )}
@@ -270,45 +270,45 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Active Grants</span>
-            <ShieldCheck className="w-4 h-4 text-[#06B6D4]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Active Grants</span>
+            <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.active} Active</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Eligible for immediate revocation</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Eligible for immediate revocation</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Revoked Grants</span>
+            <span className="text-xs font-medium text-[#9CA3AF]">Revoked Grants</span>
             <UserX className="w-4 h-4 text-[#F87171]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revoked} Revoked</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Wrapped keys invalidated</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Wrapped keys invalidated</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Protected Files</span>
-            <FileKey2 className="w-4 h-4 text-[#A855F7]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Protected Files</span>
+            <FileKey2 className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.uniqueFiles} Files</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Under Member 3 ACL control</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Under Member 3 ACL control</p>
           </div>
         </Card>
 
         <Card className="flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#A1A1B8]">Selected for Bulk Revoke</span>
-            <Lock className="w-4 h-4 text-[#D946EF]" />
+            <span className="text-xs font-medium text-[#9CA3AF]">Selected for Bulk Revoke</span>
+            <Lock className="w-4 h-4 text-[#EF4444]" />
           </div>
           <div>
             <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.selected} Selected</p>
-            <p className="mt-1 text-xs text-[#A1A1B8]">Use checkboxes for multi-revoke</p>
+            <p className="mt-1 text-xs text-[#9CA3AF]">Use checkboxes for multi-revoke</p>
           </div>
         </Card>
       </section>
@@ -328,7 +328,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <div
             role="tablist"
             aria-label="Filter grants by revocation state"
-            className="flex items-center gap-1 p-1 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] self-start md:self-auto"
+            className="flex items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08] self-start md:self-auto"
           >
             {[
               { id: 'all', label: 'All Grants' },
@@ -345,7 +345,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
                   onClick={() => setStatusFilter(tab.id)}
                   className={[
                     'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#A1A1B8] hover:text-[#F3F4F6]',
+                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
                   ].join(' ')}
                 >
                   {tab.label}
@@ -369,11 +369,11 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         }}
         emptyState={
           <Card className="text-center py-12 space-y-3">
-            <ShieldAlert className="w-8 h-8 text-[#A855F7] mx-auto" />
+            <ShieldAlert className="w-8 h-8 text-[#3B82F6] mx-auto" />
             <h2 className="text-base font-semibold text-[#F3F4F6]">
               {grants.length === 0 ? 'No shared grants to manage yet' : 'No matching grants found'}
             </h2>
-            <p className="text-sm text-[#A1A1B8]">
+            <p className="text-sm text-[#9CA3AF]">
               {grants.length === 0
                 ? 'Once you share a file, active recipient grants will appear here for revocation.'
                 : 'Clear your search filter or switch back to All Grants.'}
@@ -423,11 +423,11 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         }
       >
         <div className="space-y-4 text-sm">
-          <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(248,113,113,0.35)] flex items-start gap-2.5">
+          <div className="p-3.5 rounded-[12px] bg-[#131720] border border-[rgba(248,113,113,0.35)] flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
             <div className="space-y-1">
               <p className="text-xs font-semibold text-[#F3F4F6]">Cryptographic Revocation Scope</p>
-              <p className="text-xs text-[#A1A1B8] leading-relaxed">
+              <p className="text-xs text-[#9CA3AF] leading-relaxed">
                 This action invalidates the recipient&apos;s RSA-OAEP wrapped AES-256-GCM key and blocks all future retrieval. Files already decrypted and saved locally prior to revocation cannot be remotely erased.
               </p>
             </div>
@@ -437,15 +437,15 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
             {confirmTargets.map((target) => (
               <div
                 key={target.id}
-                className="p-3 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] flex items-center justify-between gap-3"
+                className="p-3 rounded-[10px] bg-[#131720] border border-white/[0.08] flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#F3F4F6] truncate">{target.fileName}</p>
-                  <p className="text-xs text-[#A1A1B8] truncate">
+                  <p className="text-xs text-[#9CA3AF] truncate">
                     {target.recipientName} · {target.recipientEmail}
                   </p>
                 </div>
-                <span className="text-xs font-mono-tabular text-[#06B6D4] shrink-0">
+                <span className="text-xs font-mono-tabular text-[#3B82F6] shrink-0">
                   {target.wrappedAesKeyPreview}
                 </span>
               </div>
@@ -459,12 +459,12 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
             onChange={(e) => setReason(e.target.value)}
           />
 
-          <label className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.18)] cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#131720] border border-white/[0.08] cursor-pointer">
             <input
               type="checkbox"
               checked={ackChecked}
               onChange={(e) => setAckChecked(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded accent-[#A855F7] shrink-0"
+              className="mt-0.5 w-4 h-4 rounded accent-[#3B82F6] shrink-0"
             />
             <span className="text-xs text-[#F3F4F6] leading-relaxed">
               I confirm that these wrapped AES key grants should be invalidated immediately and logged in Access History.
@@ -486,20 +486,20 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       >
         {inspectGrant && (
           <div className="space-y-3 text-sm">
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-              <p className="text-xs text-[#A1A1B8]">Recipient</p>
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+              <p className="text-xs text-[#9CA3AF]">Recipient</p>
               <p className="mt-1 font-medium text-[#F3F4F6]">{inspectGrant.recipientName}</p>
-              <p className="text-xs text-[#A1A1B8]">{inspectGrant.recipientEmail}</p>
+              <p className="text-xs text-[#9CA3AF]">{inspectGrant.recipientEmail}</p>
             </div>
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(248,113,113,0.30)]">
-              <p className="text-xs text-[#A1A1B8]">Revocation Audit Reason</p>
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-[rgba(248,113,113,0.30)]">
+              <p className="text-xs text-[#9CA3AF]">Revocation Audit Reason</p>
               <p className="mt-1 text-xs text-[#F3F4F6]">
                 {inspectGrant.revocationReason ?? 'Revoked by file owner via ACL'}
               </p>
             </div>
-            <div className="p-3.5 rounded-[12px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.16)]">
-              <p className="text-xs text-[#A1A1B8]">Invalidated Wrapped Key Reference</p>
-              <p className="mt-1 text-xs font-mono-tabular text-[#06B6D4]">
+            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
+              <p className="text-xs text-[#9CA3AF]">Invalidated Wrapped Key Reference</p>
+              <p className="mt-1 text-xs font-mono-tabular text-[#3B82F6]">
                 {inspectGrant.wrappedAesKeyPreview}
               </p>
             </div>
