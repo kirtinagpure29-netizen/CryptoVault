@@ -3,8 +3,8 @@ import React from 'react';
 const PADDING_MAP = {
   none: '',
   sm: 'p-4',
-  md: 'p-6',
-  lg: 'p-7',
+  md: 'p-5',
+  lg: 'p-6',
 };
 
 export function Card({
@@ -21,12 +21,12 @@ export function Card({
 }) {
   const isClickable = Boolean(onClick) || interactive;
 
-  const baseStyles = 'rounded-[14px] bg-[#24243B] border transition-all duration-200';
+  const baseStyles = 'rounded-[10px] bg-[#131720] border transition-colors duration-150';
   const stateStyles = active
-    ? 'card-neon-active border-[rgba(168,85,247,0.55)]'
-    : 'border-[rgba(168,85,247,0.20)] shadow-[0_8px_24px_-6px_rgba(6,7,15,0.55)]';
+    ? 'border-[#3B82F6]/60'
+    : 'border-white/8';
   const interactiveStyles = isClickable
-    ? 'cursor-pointer hover:border-[rgba(168,85,247,0.45)] hover:bg-[#2A2A45]'
+    ? 'cursor-pointer hover:border-white/16 hover:bg-[#181D29]'
     : '';
 
   const content = (
@@ -35,18 +35,18 @@ export function Card({
         <div
           className={`flex items-start justify-between gap-4 ${
             padding === 'none'
-              ? 'px-6 pt-6 pb-4'
-              : 'pb-4 mb-5 border-b border-[rgba(168,85,247,0.16)]'
+              ? 'px-5 pt-5 pb-3.5'
+              : 'pb-3.5 mb-4 border-b border-white/8'
           }`}
         >
           <div className="min-w-0">
             {title && (
-              <h2 className="text-base font-semibold text-[#F3F4F6] tracking-tight truncate">
+              <h2 className="text-sm font-semibold text-[#F8FAFC] tracking-tight truncate">
                 {title}
               </h2>
             )}
             {subtitle && (
-              <p className="text-xs text-[#A1A1B8] mt-1 leading-relaxed">
+              <p className="text-xs text-[#94A3B8] mt-1 leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -60,8 +60,8 @@ export function Card({
       {footer && (
         <div
           className={`${
-            padding === 'none' ? 'px-6 pb-6 pt-4' : 'pt-4 mt-5'
-          } border-t border-[rgba(168,85,247,0.16)] flex items-center justify-between gap-3`}
+            padding === 'none' ? 'px-5 pb-5 pt-3.5' : 'pt-3.5 mt-4'
+          } border-t border-white/8 flex items-center justify-between gap-3`}
         >
           {footer}
         </div>
@@ -81,7 +81,7 @@ export function Card({
             onClick();
           }
         }}
-        className={`${baseStyles} ${stateStyles} ${interactiveStyles} ${PADDING_MAP[padding]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] text-left w-full ${className}`}
+        className={`${baseStyles} ${stateStyles} ${interactiveStyles} ${PADDING_MAP[padding]} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] text-left w-full ${className}`}
       >
         {content}
       </div>

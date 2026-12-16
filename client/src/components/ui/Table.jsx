@@ -8,8 +8,8 @@ export function Table({
   data,
   rowKey,
   loading = false,
-  emptyTitle = 'No matching records',
-  emptyDescription = 'Adjust active filters or perform an action to populate this view.',
+  emptyTitle = 'No records found',
+  emptyDescription = 'Try clearing your search or filter to see results.',
   emptyActionLabel,
   onEmptyAction,
   onRowClick,
@@ -47,12 +47,12 @@ export function Table({
 
   if (data.length === 0) {
     return (
-      <div className="py-12 px-4 text-center rounded-[12px] bg-[#1B1C2E]/60 border border-[rgba(168,85,247,0.16)]">
-        <div className="w-11 h-11 rounded-[12px] bg-[#24243B] border border-[rgba(168,85,247,0.22)] flex items-center justify-center mx-auto mb-3 text-[#06B6D4]">
-          <Inbox className="w-5 h-5" />
+      <div className="py-10 px-4 text-center rounded-[8px] bg-[#0E1117] border border-white/8">
+        <div className="w-10 h-10 rounded-[8px] bg-[#131720] border border-white/10 flex items-center justify-center mx-auto mb-3 text-[#64748B]">
+          <Inbox className="w-4 h-4" />
         </div>
-        <h3 className="text-sm font-semibold text-[#F3F4F6]">{emptyTitle}</h3>
-        <p className="text-xs text-[#A1A1B8] mt-1 max-w-sm mx-auto">
+        <h3 className="text-sm font-medium text-[#F8FAFC]">{emptyTitle}</h3>
+        <p className="text-xs text-[#94A3B8] mt-1 max-w-sm mx-auto">
           {emptyDescription}
         </p>
         {emptyActionLabel && onEmptyAction && (
@@ -67,17 +67,17 @@ export function Table({
   }
 
   return (
-    <div className="w-full overflow-x-auto rounded-[12px] border border-[rgba(168,85,247,0.18)] bg-[#1B1C2E]/50">
+    <div className="w-full overflow-x-auto rounded-[8px] border border-white/8 bg-[#0E1117]">
       <table className="w-full border-collapse text-left">
         <thead>
-          <tr className="border-b border-[rgba(168,85,247,0.20)] bg-[#1B1C2E]">
+          <tr className="border-b border-white/8 bg-[#131720]">
             {columns.map((col) => {
               const isSorted = sortKey === col.key;
               return (
                 <th
                   key={col.key}
                   scope="col"
-                  className={`py-3 px-4 text-xs font-semibold text-[#A1A1B8] whitespace-nowrap ${
+                  className={`py-2.5 px-4 text-xs font-medium text-[#94A3B8] whitespace-nowrap ${
                     col.align === 'right' ? 'text-right' : 'text-left'
                   } ${col.className || ''}`}
                 >
@@ -85,16 +85,16 @@ export function Table({
                     <button
                       type="button"
                       onClick={() => handleSort(col)}
-                      className={`inline-flex items-center gap-1.5 hover:text-[#F3F4F6] transition-colors cursor-pointer focus-visible:outline-none focus-visible:text-[#06B6D4] ${
+                      className={`inline-flex items-center gap-1.5 hover:text-[#F8FAFC] transition-colors cursor-pointer ${
                         col.align === 'right' ? 'flex-row-reverse' : ''
                       }`}
                     >
                       <span>{col.header}</span>
                       {isSorted ? (
                         sortDir === 'asc' ? (
-                          <ArrowUp className="w-3.5 h-3.5 text-[#A855F7]" />
+                          <ArrowUp className="w-3.5 h-3.5 text-[#3B82F6]" />
                         ) : (
-                          <ArrowDown className="w-3.5 h-3.5 text-[#A855F7]" />
+                          <ArrowDown className="w-3.5 h-3.5 text-[#3B82F6]" />
                         )
                       ) : (
                         <ArrowUpDown className="w-3.5 h-3.5 opacity-45" />
@@ -108,21 +108,21 @@ export function Table({
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[rgba(168,85,247,0.12)]">
+        <tbody className="divide-y divide-white/6">
           {sortedData.map((row) => (
             <tr
               key={rowKey(row)}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
               className={`transition-colors duration-150 ${
                 onRowClick
-                  ? 'cursor-pointer hover:bg-[#24243B]/90'
-                  : 'hover:bg-[#24243B]/50'
+                  ? 'cursor-pointer hover:bg-white/[0.04]'
+                  : 'hover:bg-white/[0.02]'
               }`}
             >
               {columns.map((col) => (
                 <td
                   key={col.key}
-                  className={`py-3 px-4 text-sm text-[#F3F4F6] ${
+                  className={`py-3 px-4 text-sm text-[#F8FAFC] ${
                     col.align === 'right' ? 'text-right' : 'text-left'
                   } ${col.className || ''}`}
                 >

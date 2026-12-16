@@ -2,19 +2,19 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 
 const SIZE_CLASSES = {
-  sm: 'h-9 px-3.5 text-xs gap-1.5',
-  md: 'h-10 px-5 text-sm gap-2',
-  lg: 'h-11 px-6 text-sm gap-2',
+  sm: 'h-8 px-3 text-xs gap-1.5',
+  md: 'h-9 px-4 text-sm gap-2',
+  lg: 'h-10 px-5 text-sm gap-2',
 };
 
 const VARIANT_CLASSES = {
-  primary: 'btn-neon-primary border border-transparent font-semibold',
+  primary: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white border border-transparent font-medium',
   secondary:
-    'bg-[#1B1C2E] text-[#F3F4F6] border border-[rgba(168,85,247,0.28)] hover:bg-[#24243B] hover:border-[rgba(168,85,247,0.5)] font-medium',
+    'bg-[#131720] text-[#F8FAFC] border border-white/12 hover:bg-[#181D29] hover:border-white/20 font-medium',
   ghost:
-    'bg-transparent text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6] hover:bg-[#24243B]/70 font-medium',
+    'bg-transparent text-[#94A3B8] border border-transparent hover:text-[#F8FAFC] hover:bg-white/5 font-medium',
   danger:
-    'bg-[#D946EF]/15 text-[#F3F4F6] border border-[#D946EF]/45 hover:bg-[#D946EF]/25 font-medium',
+    'bg-[#EF4444]/10 text-[#F87171] border border-[#EF4444]/30 hover:bg-[#EF4444]/20 font-medium',
 };
 
 export function Button({
@@ -33,7 +33,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center rounded-[10px] whitespace-nowrap shrink-0 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] focus-visible:ring-offset-2 focus-visible:ring-offset-[#11121F] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-[8px] whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] disabled:opacity-50 disabled:pointer-events-none cursor-pointer ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${className}`}
       {...props}
     >
       {loading ? (

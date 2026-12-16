@@ -7,7 +7,6 @@ import {
   Fingerprint,
   KeyRound,
   Lock,
-  Shield,
   ShieldCheck,
 } from 'lucide-react';
 import { Button, Card, Input } from '../components/ui/index.js';
@@ -15,74 +14,69 @@ import { Button, Card, Input } from '../components/ui/index.js';
 const VAULT_LAYERS = [
   {
     id: 'identity',
-    label: '01. Identity Shield',
+    label: '01. Identity',
     cipher: 'PBKDF2-SHA256',
-    accent: '#A855F7',
-    headline: 'Salted credential derivation & verified OTP onboarding',
+    headline: 'Salted credential hashing & verified OTP onboarding',
     detail:
-      'User secrets are stretched across 100,000 PBKDF2-SHA256 rounds on the server and paired with SHA-256 verification codes before issuing Bearer sessions.',
+      'Account secrets are stretched across 100,000 PBKDF2-SHA256 rounds on the server and paired with 6-digit SHA-256 verification codes before issuing session tokens.',
   },
   {
     id: 'encryption',
-    label: '02. Cipher Core',
+    label: '02. Encryption',
     cipher: 'AES-256-GCM',
-    accent: '#06B6D4',
-    headline: 'Authenticated 256-bit confidentiality before cloud upload',
+    headline: 'Authenticated 256-bit file protection before storage',
     detail:
-      'Sensitive files are encrypted with unique initialization vectors and authentication tags so plaintext never leaves your trusted workspace boundary.',
+      'Files are sealed with unique initialization vectors and authentication tags so plaintext content is never stored unprotected.',
   },
   {
     id: 'ledger',
-    label: '03. Integrity Proof',
-    cipher: 'SHA-256 + Chain',
-    accent: '#D946EF',
-    headline: 'Tamper-evident checksums anchored for auditability',
+    label: '03. Integrity',
+    cipher: 'SHA-256 Audit',
+    headline: 'Tamper-evident checksums for every stored version',
     detail:
-      'Cryptographic SHA-256 fingerprints verify that every downloaded file, shared grant, and version snapshot remains bit-for-bit authentic.',
+      'Cryptographic SHA-256 fingerprints verify that every downloaded file, shared link, and recovered version matches its original upload.',
   },
 ];
 
 const ARCHITECTURE_CARDS = [
   {
-    index: '01.',
-    title: 'Zero-Trust Identity & Session Control',
+    index: '01',
+    title: 'Verified Identity & Session Control',
     description:
-      'Register with strong password rules, confirm your inbox via 6-digit OTP, inspect active device sessions, and rotate credentials anytime.',
+      'Register with strong password enforcement, confirm your email via 6-digit OTP, inspect signed-in devices, and revoke active sessions anytime.',
     span: 'lg:col-span-2',
-    icon: <KeyRound className="w-5 h-5 text-[#A855F7]" />,
-    active: true,
+    icon: <KeyRound className="w-4 h-4 text-[#3B82F6]" />,
   },
   {
-    index: '02.',
-    title: 'AES-256-GCM Vault',
+    index: '02',
+    title: 'AES-256-GCM File Vault',
     description:
-      'Every stored asset is sealed with authenticated symmetric encryption and verified against tampering.',
+      'Every uploaded asset is encrypted with authenticated symmetric encryption and protected by recovery passkeys.',
     span: 'lg:col-span-1',
-    icon: <Lock className="w-5 h-5 text-[#06B6D4]" />,
-    active: false,
+    icon: <Lock className="w-4 h-4 text-[#9CA3AF]" />,
   },
   {
-    index: '03.',
-    title: 'Isolated Cloud Storage',
+    index: '03',
+    title: 'Controlled File Sharing',
     description:
-      'Encrypted blobs map cleanly to private cloud App Data folders with zero plaintext exposure.',
+      'Grant time-bounded access to verified workspace members, inspect access logs, and revoke permissions instantly.',
     span: 'lg:col-span-1',
-    icon: <Database className="w-5 h-5 text-[#06B6D4]" />,
-    active: false,
+    icon: <Database className="w-4 h-4 text-[#9CA3AF]" />,
   },
   {
-    index: '04.',
-    title: 'Blockchain Verification & Recovery',
+    index: '04',
+    title: 'Integrity Verification & Version Recovery',
     description:
-      'Smart-contract audit logs record immutable SHA-256 hashes, sharing permissions, and version recovery checkpoints.',
+      'Immutable SHA-256 verification logs track file fingerprints, permission changes, and secure version recovery checkpoints.',
     span: 'lg:col-span-2',
-    icon: <FileCheck2 className="w-5 h-5 text-[#D946EF]" />,
-    active: false,
+    icon: <FileCheck2 className="w-4 h-4 text-[#3B82F6]" />,
   },
 ];
 
 async function computeSha256Hex(text) {
-  if (!text) return 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+  if (!text) {
+    return 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+  }
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
     const encoded = new TextEncoder().encode(text);
     const buffer = await window.crypto.subtle.digest('SHA-256', encoded);
@@ -112,33 +106,31 @@ export function LandingPage({ onSignIn, onGetStarted }) {
     VAULT_LAYERS.find((l) => l.id === activeLayerId) || VAULT_LAYERS[0];
 
   return (
-    <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex flex-col">
-      {/* 3-Zone Top Navigation Bar (No Sidebar Until Authenticated) */}
-      <header className="h-[72px] sticky top-0 z-30 glass-surface border-b border-[rgba(168,85,247,0.20)]">
+    <div className="min-h-screen bg-[#090B10] text-[#F3F4F6] flex flex-col">
+      {/* Top Navigation */}
+      <header className="h-[68px] sticky top-0 z-30 bg-[#090B10]/90 backdrop-blur-md border-b border-white/[0.08]">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="flex items-center gap-3 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] rounded-[8px]"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] rounded-[8px]"
           >
-            <div className="w-9 h-9 rounded-[10px] bg-gradient-to-br from-[#A855F7] to-[#06B6D4] p-[1px] shadow-[0_0_16px_-4px_rgba(168,85,247,0.55)]">
-              <div className="w-full h-full rounded-[9px] bg-[#11121F] flex items-center justify-center">
-                <Shield className="w-4 h-4 text-[#A855F7]" />
-              </div>
-            </div>
-            <span className="text-lg font-bold tracking-tight text-[#F3F4F6]">
+            <span className="w-8 h-8 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shrink-0">
+              <Lock className="w-4 h-4" />
+            </span>
+            <span className="text-[15px] font-semibold tracking-tight text-[#F3F4F6]">
               CryptoVault
             </span>
           </a>
 
           <nav
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A1A1B8]"
+            className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9CA3AF]"
             aria-label="Landing navigation"
           >
             <a href="#overview" className="hover:text-[#F3F4F6] transition-colors whitespace-nowrap shrink-0">
               Overview
             </a>
             <a href="#interactive-core" className="hover:text-[#F3F4F6] transition-colors whitespace-nowrap shrink-0">
-              Vault Core
+              How It Works
             </a>
             <a href="#architecture" className="hover:text-[#F3F4F6] transition-colors whitespace-nowrap shrink-0">
               Architecture
@@ -148,7 +140,7 @@ export function LandingPage({ onSignIn, onGetStarted }) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <Button variant="secondary" size="sm" onClick={onSignIn}>
               Sign In
             </Button>
@@ -172,20 +164,20 @@ export function LandingPage({ onSignIn, onGetStarted }) {
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <div className="lg:col-span-6 cv-animate-in">
-              <p className="text-xs font-semibold text-[#06B6D4] mb-3">
-                Encrypted Cloud Storage & Zero-Trust Identity
+              <p className="text-xs font-medium text-[#3B82F6] mb-3">
+                Encrypted File Storage & Access Control
               </p>
               <h1
-                className="font-bold text-[#F3F4F6] tracking-tight leading-[1.12] text-balance"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.6rem)' }}
+                className="font-semibold text-[#F3F4F6] tracking-tight leading-[1.12] text-balance"
+                style={{ fontSize: 'clamp(2.15rem, 4vw, 3.35rem)' }}
               >
-                Your files, locked behind cryptographic proof.
+                Private file storage backed by verifiable security.
               </h1>
-              <p className="text-base text-[#A1A1B8] mt-5 max-w-xl leading-relaxed">
-                CryptoVault protects user identities with salted PBKDF2-SHA256 authentication, secures files with AES-256-GCM encryption, and verifies integrity on an immutable ledger.
+              <p className="text-base text-[#9CA3AF] mt-5 max-w-xl leading-relaxed">
+                CryptoVault protects accounts with PBKDF2-SHA256 authentication and email OTP verification, secures documents with AES-256-GCM encryption, and checks every file against a SHA-256 integrity record.
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 mt-8">
+              <div className="flex flex-wrap items-center gap-3.5 mt-8">
                 <Button
                   variant="primary"
                   size="lg"
@@ -199,178 +191,136 @@ export function LandingPage({ onSignIn, onGetStarted }) {
                 </Button>
               </div>
 
-              <div className="mt-8 pt-6 border-t border-[rgba(168,85,247,0.18)] grid grid-cols-3 gap-4 max-w-lg">
+              <div className="mt-8 pt-6 border-t border-white/[0.08] grid grid-cols-3 gap-4 max-w-lg">
                 <div>
-                  <p className="text-sm font-bold text-[#F3F4F6] tabular-data">
+                  <p className="text-sm font-semibold text-[#F3F4F6] tabular-data">
                     AES-256-GCM
                   </p>
-                  <p className="text-xs text-[#A1A1B8] mt-0.5">Payload Cipher</p>
+                  <p className="text-xs text-[#6B7280] mt-0.5">File Encryption</p>
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-[#06B6D4] tabular-data">
+                  <p className="text-sm font-semibold text-[#F3F4F6] tabular-data">
                     100,000x
                   </p>
-                  <p className="text-xs text-[#A1A1B8] mt-0.5">PBKDF2 Rounds</p>
+                  <p className="text-xs text-[#6B7280] mt-0.5">PBKDF2 Rounds</p>
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-[#D946EF] tabular-data">
+                  <p className="text-sm font-semibold text-[#10B981] tabular-data">
                     SHA-256
                   </p>
-                  <p className="text-xs text-[#A1A1B8] mt-0.5">Integrity Hash</p>
+                  <p className="text-xs text-[#6B7280] mt-0.5">Integrity Proof</p>
                 </div>
               </div>
             </div>
 
-            {/* Interactive Live Vault Core & Real SHA-256 Playground */}
+            {/* Interactive Security Inspector & Live SHA-256 Playground */}
             <div className="lg:col-span-6 cv-animate-in-delay-1">
-              <div className="relative rounded-[18px] bg-[#1B1C2E]/90 border border-[rgba(168,85,247,0.34)] p-6 sm:p-8 shadow-[0_24px_60px_-15px_rgba(6,7,15,0.85),0_0_40px_-12px_rgba(168,85,247,0.30)] overflow-hidden cyber-grid-surface">
-                <div className="relative z-10 space-y-6">
-                  {/* Animated Multi-Ring Orbital Vault Graphic */}
-                  <div className="flex flex-col sm:flex-row items-center gap-6">
-                    <div className="cv-float shrink-0">
-                      <svg
-                        viewBox="0 0 220 220"
-                        className="w-44 h-44"
-                        role="img"
-                        aria-label="Animated CryptoVault security core"
+              <div className="rounded-[16px] bg-[#131720] border border-white/[0.08] p-6 sm:p-7 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.7)] space-y-5">
+                <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-[8px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#3B82F6]">
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-[#F3F4F6]">
+                        Security Architecture Inspector
+                      </p>
+                      <p className="text-[11px] text-[#6B7280]">
+                        Select a layer to inspect cryptographic guarantees
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#10B981] bg-[#10B981]/10 px-2.5 py-1 rounded-md">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+                    Active
+                  </span>
+                </div>
+
+                {/* Layer Switcher */}
+                <div
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-[10px] bg-[#0E1117] border border-white/[0.08]"
+                  role="tablist"
+                  aria-label="Inspect security layers"
+                >
+                  {VAULT_LAYERS.map((layer) => {
+                    const isActive = layer.id === activeLayerId;
+                    return (
+                      <button
+                        key={layer.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setActiveLayerId(layer.id)}
+                        className={`py-2 px-2.5 rounded-[7px] text-xs font-medium transition-colors cursor-pointer truncate ${
+                          isActive
+                            ? 'bg-[#1A202C] text-[#F3F4F6] border border-white/[0.12]'
+                            : 'text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6]'
+                        }`}
                       >
-                        <defs>
-                          <linearGradient id="cvCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#A855F7" />
-                            <stop offset="50%" stopColor="#D946EF" />
-                            <stop offset="100%" stopColor="#06B6D4" />
-                          </linearGradient>
-                        </defs>
+                        {layer.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                        <circle
-                          cx="110"
-                          cy="110"
-                          r="96"
-                          fill="none"
-                          stroke="rgba(168, 85, 247, 0.28)"
-                          strokeWidth="1.5"
-                          strokeDasharray="6 8"
-                          className="cv-orbit-slow"
-                        />
-                        <circle
-                          cx="110"
-                          cy="110"
-                          r="74"
-                          fill="none"
-                          stroke="url(#cvCoreGrad)"
-                          strokeWidth="2.5"
-                          strokeDasharray="42 18 12 18"
-                          strokeLinecap="round"
-                          className="cv-orbit-reverse"
-                        />
-                        <circle
-                          cx="110"
-                          cy="110"
-                          r="50"
-                          fill="#11121F"
-                          stroke={activeLayer.accent}
-                          strokeWidth="1.8"
-                        />
-
-                        {/* Hexagon Vault Shield */}
-                        <path
-                          d="M110 80 L134 90 V110 C134 125 123 136 110 142 C97 136 86 125 86 110 V90 L110 80 Z"
-                          fill="#24243B"
-                          stroke={activeLayer.accent}
-                          strokeWidth="2.2"
-                        />
-                        <path
-                          d="M102 111 L108 117 L120 104"
-                          fill="none"
-                          stroke="#06B6D4"
-                          strokeWidth="2.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </div>
-
-                    <div className="flex-1 min-w-0 space-y-3">
-                      <p className="text-xs font-semibold text-[#06B6D4]">
-                        {activeLayer.cipher}
-                      </p>
-                      <h2 className="text-base font-bold text-[#F3F4F6] leading-snug">
-                        {activeLayer.headline}
-                      </h2>
-                      <p className="text-xs text-[#A1A1B8] leading-relaxed">
-                        {activeLayer.detail}
-                      </p>
-                    </div>
+                {/* Selected Layer Detail */}
+                <div className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.08] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#3B82F6]">
+                      {activeLayer.cipher}
+                    </span>
+                    <span className="text-[11px] text-[#6B7280]">
+                      Verified Standard
+                    </span>
                   </div>
+                  <h2 className="text-sm font-semibold text-[#F3F4F6] leading-snug">
+                    {activeLayer.headline}
+                  </h2>
+                  <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                    {activeLayer.detail}
+                  </p>
+                </div>
 
-                  {/* Interactive Layer Switcher */}
-                  <div
-                    className="grid grid-cols-3 gap-1.5 p-1 rounded-[12px] bg-[#11121F] border border-[rgba(168,85,247,0.22)]"
-                    role="tablist"
-                    aria-label="Inspect security layers"
-                  >
-                    {VAULT_LAYERS.map((layer) => {
-                      const isActive = layer.id === activeLayerId;
-                      return (
-                        <button
-                          key={layer.id}
-                          type="button"
-                          role="tab"
-                          aria-selected={isActive}
-                          onClick={() => setActiveLayerId(layer.id)}
-                          className={`py-2 px-2.5 rounded-[9px] text-xs font-medium transition-all cursor-pointer truncate ${
-                            isActive
-                              ? 'bg-[#24243B] text-[#F3F4F6] border border-[rgba(168,85,247,0.45)] shadow-[0_0_14px_-4px_rgba(168,85,247,0.45)]'
-                              : 'text-[#A1A1B8] border border-transparent hover:text-[#F3F4F6]'
-                          }`}
-                        >
-                          {layer.label}
-                        </button>
-                      );
-                    })}
+                {/* Live Web Crypto SHA-256 Digest Sandbox */}
+                <div className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.08] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F3F4F6]">
+                      <Fingerprint className="w-3.5 h-3.5 text-[#3B82F6]" />
+                      <span>Live SHA-256 Checksum</span>
+                    </span>
+                    <span className="text-[11px] text-[#6B7280]">
+                      Browser Web Crypto
+                    </span>
                   </div>
-
-                  {/* Live Web Crypto SHA-256 Digest Sandbox */}
-                  <div className="p-4 rounded-[12px] bg-[#11121F]/90 border border-[rgba(6,182,212,0.25)] space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#06B6D4]">
-                        <Fingerprint className="w-3.5 h-3.5" />
-                        <span>Live SHA-256 Integrity Fingerprint</span>
-                      </span>
-                      <span className="text-[11px] text-[#A1A1B8]">
-                        Browser Web Crypto
-                      </span>
-                    </div>
-                    <Input
-                      aria-label="Test string for live SHA-256 digest"
-                      value={sampleText}
-                      onChange={(e) => setSampleText(e.target.value)}
-                      placeholder="Type anything to hash live..."
-                      className="h-9 text-xs"
-                    />
-                    <p className="tabular-data text-[11px] text-[#A855F7] break-all leading-relaxed bg-[#1B1C2E] rounded-[8px] px-3 py-2 border border-[rgba(168,85,247,0.16)]">
-                      {liveDigest || 'Computing digest...'}
-                    </p>
-                  </div>
+                  <Input
+                    aria-label="Test string for live SHA-256 digest"
+                    value={sampleText}
+                    onChange={(e) => setSampleText(e.target.value)}
+                    placeholder="Type anything to hash live..."
+                    className="h-9 text-xs"
+                  />
+                  <p className="tabular-data text-[11px] text-[#60A5FA] break-all leading-relaxed bg-[#131720] rounded-[8px] px-3 py-2 border border-white/[0.08]">
+                    {liveDigest || 'Computing digest...'}
+                  </p>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Interactive Pipeline Strip */}
+        {/* Onboarding Pipeline */}
         <section
           id="interactive-core"
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-[rgba(168,85,247,0.16)]"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 border-t border-white/[0.08]"
         >
-          <div className="rounded-[16px] bg-[#1B1C2E]/75 border border-[rgba(168,85,247,0.22)] p-6 sm:p-8">
+          <div className="rounded-[14px] bg-[#131720] border border-white/[0.08] p-6 sm:p-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
               <div>
-                <p className="text-xs font-semibold text-[#A855F7]">
-                  Authentication Flow
+                <p className="text-xs font-medium text-[#3B82F6]">
+                  Onboarding Workflow
                 </p>
-                <h2 className="text-xl font-bold text-[#F3F4F6] mt-1">
-                  Sidebar & workspace unlock only after identity verification
+                <h2 className="text-xl font-semibold text-[#F3F4F6] mt-1">
+                  Workspace access unlocks after identity verification
                 </h2>
               </div>
               <Button variant="secondary" size="sm" onClick={onGetStarted}>
@@ -378,38 +328,38 @@ export function LandingPage({ onSignIn, onGetStarted }) {
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="p-4 rounded-[12px] bg-[#24243B]/80 border border-[rgba(168,85,247,0.22)]">
-                <p className="tabular-data text-xs font-semibold text-[#06B6D4]">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.08]">
+                <p className="tabular-data text-xs font-medium text-[#3B82F6]">
                   Step 01
                 </p>
                 <p className="text-sm font-semibold text-[#F3F4F6] mt-1.5">
                   Register Credentials
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-1 leading-relaxed">
-                  Passwords are validated for strength and salted with PBKDF2-SHA256 before storage.
+                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                  Passwords are checked for strength and salted with PBKDF2-SHA256 before storage.
                 </p>
               </div>
-              <div className="p-4 rounded-[12px] bg-[#24243B]/80 border border-[rgba(168,85,247,0.22)]">
-                <p className="tabular-data text-xs font-semibold text-[#A855F7]">
+              <div className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.08]">
+                <p className="tabular-data text-xs font-medium text-[#3B82F6]">
                   Step 02
                 </p>
                 <p className="text-sm font-semibold text-[#F3F4F6] mt-1.5">
                   Confirm 6-Digit OTP
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-1 leading-relaxed">
+                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
                   Verify email ownership with a time-limited SHA-256 OTP code to activate your session.
                 </p>
               </div>
-              <div className="p-4 rounded-[12px] bg-[#24243B]/80 border border-[rgba(6,182,212,0.28)]">
-                <p className="tabular-data text-xs font-semibold text-[#D946EF]">
+              <div className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.08]">
+                <p className="tabular-data text-xs font-medium text-[#10B981]">
                   Step 03
                 </p>
                 <p className="text-sm font-semibold text-[#F3F4F6] mt-1.5">
-                  Enter Command Dashboard
+                  Access Encrypted Vault
                 </p>
-                <p className="text-xs text-[#A1A1B8] mt-1 leading-relaxed">
-                  Sidebar navigation, profile management, device revocation, and security settings unlock immediately.
+                <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                  Upload encrypted files, manage device sessions, and share securely with audit logs.
                 </p>
               </div>
             </div>
@@ -419,40 +369,35 @@ export function LandingPage({ onSignIn, onGetStarted }) {
         {/* Architecture Bento Grid */}
         <section
           id="architecture"
-          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-t border-[rgba(168,85,247,0.16)]"
+          className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-t border-white/[0.08]"
         >
           <div className="max-w-2xl mb-10 cv-animate-in-delay-2">
-            <p className="text-xs font-semibold text-[#06B6D4] mb-2">
+            <p className="text-xs font-medium text-[#3B82F6] mb-2">
               Platform Architecture
             </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#F3F4F6] tracking-tight text-balance">
+            <h2 className="text-2xl sm:text-3xl font-semibold text-[#F3F4F6] tracking-tight text-balance">
               Engineered for defense-in-depth security.
             </h2>
-            <p className="text-sm text-[#A1A1B8] mt-2.5 leading-relaxed">
-              Four coordinated security pillars designed to protect cloud storage from credential compromise, unauthorized sharing, and silent tampering.
+            <p className="text-sm text-[#9CA3AF] mt-2.5 leading-relaxed">
+              Four coordinated security pillars protect your storage from credential compromise, unauthorized sharing, and silent file tampering.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {ARCHITECTURE_CARDS.map((cap) => (
-              <Card
-                key={cap.index}
-                padding="lg"
-                active={cap.active}
-                className={cap.span}
-              >
+              <Card key={cap.index} padding="lg" className={cap.span}>
                 <div className="flex items-start justify-between gap-4 mb-4">
-                  <span className="tabular-data text-xs font-semibold text-[#06B6D4]">
+                  <span className="tabular-data text-xs font-medium text-[#6B7280]">
                     {cap.index}
                   </span>
-                  <div className="w-9 h-9 rounded-[10px] bg-[#1B1C2E] border border-[rgba(168,85,247,0.25)] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center shrink-0">
                     {cap.icon}
                   </div>
                 </div>
                 <h3 className="text-base font-semibold text-[#F3F4F6]">
                   {cap.title}
                 </h3>
-                <p className="text-sm text-[#A1A1B8] mt-2 leading-relaxed">
+                <p className="text-sm text-[#9CA3AF] mt-2 leading-relaxed">
                   {cap.description}
                 </p>
               </Card>
@@ -465,20 +410,20 @@ export function LandingPage({ onSignIn, onGetStarted }) {
           id="security"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14"
         >
-          <Card padding="lg" active>
+          <Card padding="lg">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-[12px] bg-[#1B1C2E] border border-[rgba(6,182,212,0.3)] flex items-center justify-center text-[#06B6D4] shrink-0">
-                  <ShieldCheck className="w-6 h-6" />
+                <div className="w-11 h-11 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#10B981] shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold text-[#F3F4F6]">
+                  <h2 className="text-xl font-semibold text-[#F3F4F6]">
                     Ready to launch your CryptoVault workspace?
                   </h2>
-                  <p className="text-sm text-[#A1A1B8] mt-1">
-                    Create a verified account or sign in to access your dashboard, profile, and security controls.
+                  <p className="text-sm text-[#9CA3AF] mt-1">
+                    Create a verified account or sign in to access your encrypted files and security controls.
                   </p>
-                  <div className="flex flex-wrap items-center gap-4 mt-3 text-xs text-[#06B6D4]">
+                  <div className="flex flex-wrap items-center gap-4 mt-3 text-xs text-[#10B981]">
                     <span className="inline-flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>PBKDF2-SHA256 Protected</span>
@@ -508,9 +453,9 @@ export function LandingPage({ onSignIn, onGetStarted }) {
         </section>
       </main>
 
-      <footer className="border-t border-[rgba(168,85,247,0.16)] bg-[#11121F]/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#A1A1B8]">
-          <span>CryptoVault · Encrypted Storage & Zero-Trust Identity</span>
+      <footer className="border-t border-white/[0.08] bg-[#090B10]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6B7280]">
+          <span>CryptoVault · Encrypted File Storage & Access Control</span>
           <div className="flex items-center gap-5">
             <button
               type="button"
@@ -532,3 +477,5 @@ export function LandingPage({ onSignIn, onGetStarted }) {
     </div>
   );
 }
+
+export default LandingPage;

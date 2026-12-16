@@ -16,7 +16,7 @@ export function Input({
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-xs font-medium text-[#F3F4F6] mb-1.5"
+          className="block text-xs font-medium text-[#CBD5E1] mb-1.5"
         >
           {label}
         </label>
@@ -24,7 +24,7 @@ export function Input({
       <div className="relative flex items-center">
         {leftIcon && (
           <span
-            className="absolute left-3.5 text-[#A1A1B8] pointer-events-none flex items-center"
+            className="absolute left-3 text-[#64748B] pointer-events-none flex items-center"
             aria-hidden="true"
           >
             {leftIcon}
@@ -32,17 +32,17 @@ export function Input({
         )}
         <input
           id={inputId}
-          className={`w-full h-10 rounded-[10px] bg-[#1B1C2E] text-sm text-[#F3F4F6] placeholder-[#A1A1B8]/60 border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#A855F7]/40 focus:border-[#A855F7] ${
+          className={`w-full h-9 rounded-[8px] bg-[#0B0E14] text-sm text-[#F8FAFC] placeholder-[#64748B] border transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 focus:border-[#3B82F6] ${
             error
-              ? 'border-[#D946EF] focus:ring-[#D946EF]/40 focus:border-[#D946EF]'
-              : 'border-[rgba(168,85,247,0.22)] hover:border-[rgba(168,85,247,0.38)]'
-          } ${leftIcon ? 'pl-10 pr-3.5' : 'px-3.5'} ${className}`}
+              ? 'border-[#EF4444] focus:ring-[#EF4444]/30 focus:border-[#EF4444]'
+              : 'border-white/12 hover:border-white/20'
+          } ${leftIcon ? 'pl-9 pr-3' : 'px-3'} ${className}`}
           {...props}
         />
       </div>
-      {error && <p className="mt-1.5 text-xs text-[#D946EF]">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-[#F87171]">{error}</p>}
       {!error && helperText && (
-        <p className="mt-1.5 text-xs text-[#A1A1B8]">{helperText}</p>
+        <p className="mt-1.5 text-xs text-[#64748B]">{helperText}</p>
       )}
     </div>
   );
@@ -63,27 +63,27 @@ export function Select({
       {label && (
         <label
           htmlFor={selectId}
-          className="block text-xs font-medium text-[#F3F4F6] mb-1.5"
+          className="block text-xs font-medium text-[#CBD5E1] mb-1.5"
         >
           {label}
         </label>
       )}
       <select
         id={selectId}
-        className={`w-full h-10 rounded-[10px] bg-[#1B1C2E] text-sm text-[#F3F4F6] px-3.5 border border-[rgba(168,85,247,0.22)] hover:border-[rgba(168,85,247,0.38)] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#A855F7]/40 focus:border-[#A855F7] cursor-pointer ${className}`}
+        className={`w-full h-9 rounded-[8px] bg-[#0B0E14] text-sm text-[#F8FAFC] px-3 border border-white/12 hover:border-white/20 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 focus:border-[#3B82F6] cursor-pointer ${className}`}
         {...props}
       >
         {options.map((opt) => (
           <option
             key={opt.value}
             value={opt.value}
-            className="bg-[#1B1C2E] text-[#F3F4F6]"
+            className="bg-[#0E1117] text-[#F8FAFC]"
           >
             {opt.label}
           </option>
         ))}
       </select>
-      {helperText && <p className="mt-1.5 text-xs text-[#A1A1B8]">{helperText}</p>}
+      {helperText && <p className="mt-1.5 text-xs text-[#64748B]">{helperText}</p>}
     </div>
   );
 }
@@ -104,7 +104,7 @@ export function Textarea({
       {label && (
         <label
           htmlFor={textareaId}
-          className="block text-xs font-medium text-[#F3F4F6] mb-1.5"
+          className="block text-xs font-medium text-[#CBD5E1] mb-1.5"
         >
           {label}
         </label>
@@ -112,16 +112,16 @@ export function Textarea({
       <textarea
         id={textareaId}
         rows={rows}
-        className={`w-full rounded-[10px] bg-[#1B1C2E] text-sm text-[#F3F4F6] placeholder-[#A1A1B8]/60 p-3.5 border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#A855F7]/40 focus:border-[#A855F7] ${
+        className={`w-full rounded-[8px] bg-[#0B0E14] text-sm text-[#F8FAFC] placeholder-[#64748B] p-3 border transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 focus:border-[#3B82F6] ${
           error
-            ? 'border-[#D946EF] focus:ring-[#D946EF]/40 focus:border-[#D946EF]'
-            : 'border-[rgba(168,85,247,0.22)] hover:border-[rgba(168,85,247,0.38)]'
+            ? 'border-[#EF4444] focus:ring-[#EF4444]/30 focus:border-[#EF4444]'
+            : 'border-white/12 hover:border-white/20'
         } ${className}`}
         {...props}
       />
-      {error && <p className="mt-1.5 text-xs text-[#D946EF]">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-[#F87171]">{error}</p>}
       {!error && helperText && (
-        <p className="mt-1.5 text-xs text-[#A1A1B8]">{helperText}</p>
+        <p className="mt-1.5 text-xs text-[#64748B]">{helperText}</p>
       )}
     </div>
   );
