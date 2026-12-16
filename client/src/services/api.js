@@ -86,7 +86,6 @@ export const member4Api = {
     }),
   deleteVersion: (versionId) =>
     request(`/api/member4/versions/${encodeURIComponent(versionId)}`, { method: 'DELETE' }),
-
 };
 
 export const fileApi = {
@@ -124,6 +123,18 @@ export const fileApi = {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
+  },
+
+  previewFileBlob: async (mongoId) => {
+    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    const res = await fetch(`/api/files/${encodeURIComponent(mongoId)}/download`, { headers });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Could not load file preview');
+    }
+    const blob = await res.blob();
+    const contentType = res.headers.get('content-type') || blob.type || '';
+    return { blob, contentType };
   },
 };
 

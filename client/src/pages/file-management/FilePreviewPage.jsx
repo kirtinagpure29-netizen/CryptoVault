@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Lock,
@@ -13,9 +13,9 @@ import {
   ZoomIn,
   ZoomOut,
   FileText,
-  Image as ImageIcon,
   Archive,
   CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import {
   AppLayout,
@@ -26,7 +26,24 @@ import {
   Badge,
   Loader,
 } from '../../components/ui/fmUi';
+import { fileApi } from '../../services/api.js';
 import './FilePreviewPage.css';
+
+function inferMimeType(fileName = '', serverContentType = '') {
+  if (serverContentType && serverContentType !== 'application/octet-stream') {
+    return serverContentType.split(';')[0].trim();
+  }
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  if (lower.endsWith('.bmp')) return 'image/bmp';
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (/\.(txt|json|csv|md|log|js|jsx|ts|tsx|html|css|xml)$/.test(lower)) return 'text/plain';
+  return serverContentType || 'application/octet-stream';
+}
 
 export default function FilePreviewPage({ file, onNavigate }) {
   const currentFile = file || {
@@ -49,18 +66,69 @@ export default function FilePreviewPage({ file, onNavigate }) {
   const [unlocked, setUnlocked] = useState(false);
   const [zoom, setZoom] = useState(1);
 
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewMime, setPreviewMime] = useState('');
+  const [textContent, setTextContent] = useState('');
+  const [previewError, setPreviewError] = useState('');
+
   const isTampered = currentFile.integrityStatus === 'Tamper Alert';
+
+  // Reset and clean up object URL when file changes or component unmounts
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    setUnlocked(false);
+    setPasskey('');
+    setZoom(1);
+    setTextContent('');
+    setPreviewError('');
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return '';
+    });
+  }, [currentFile.id, currentFile.mongoId]);
 
   const handleUnlockPreview = async (e) => {
     e.preventDefault();
     if (isTampered || passkey.length < 8) return;
+
+    setPreviewError('');
     setUnlocking(true);
-    await new Promise((r) => setTimeout(r, 850));
-    setUnlocking(false);
-    setUnlocked(true);
+    try {
+      if (currentFile.mongoId) {
+        const { blob, contentType } = await fileApi.previewFileBlob(currentFile.mongoId);
+        const mime = inferMimeType(currentFile.name, contentType);
+        setPreviewMime(mime);
+
+        if (mime.startsWith('text/')) {
+          const text = await blob.text();
+          setTextContent(text);
+        } else {
+          const typedBlob = blob.type === mime ? blob : new Blob([blob], { type: mime });
+          const objectUrl = URL.createObjectURL(typedBlob);
+          setPreviewUrl(objectUrl);
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 600));
+      }
+      setUnlocked(true);
+    } catch (err) {
+      setPreviewError(err.message || 'Failed to decrypt and load file preview.');
+    } finally {
+      setUnlocking(false);
+    }
   };
 
   const handleLockPreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl('');
+    setPreviewMime('');
+    setTextContent('');
+    setPreviewError('');
     setUnlocked(false);
     setPasskey('');
     setZoom(1);
@@ -75,14 +143,59 @@ export default function FilePreviewPage({ file, onNavigate }) {
   ];
 
   const renderDecryptedContent = () => {
-    if (currentFile.category === 'Images') {
+    const isImage =
+      previewMime.startsWith('image/') ||
+      currentFile.category === 'Images' ||
+      /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(currentFile.name || '');
+
+    const isPdf =
+      previewMime === 'application/pdf' ||
+      /\.pdf$/i.test(currentFile.name || '');
+
+    if (isImage && previewUrl) {
       return (
-        <div className="fm-image-frame" style={{ transform: `scale(${zoom})` }}>
-          <ImageIcon size={54} color="#06B6D4" style={{ marginBottom: '12px' }} />
-          <h3 style={{ fontSize: '1.1rem', marginBottom: '6px' }}>{currentFile.name}</h3>
-          <p style={{ fontSize: '0.84rem' }}>
-            Decrypted securely in browser memory after AES-256-GCM authentication tag verification.
-          </p>
+        <div
+          className="flex flex-col items-center justify-center w-full h-full overflow-auto p-3"
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+        >
+          <img
+            src={previewUrl}
+            alt={currentFile.name}
+            className="max-w-full max-h-[460px] rounded-lg object-contain border border-white/10 shadow-md"
+          />
+          <p className="text-xs text-[#9CA3AF] mt-3">{currentFile.name}</p>
+        </div>
+      );
+    }
+
+    if (isPdf && previewUrl) {
+      return (
+        <div className="w-full h-[480px] rounded-lg overflow-hidden border border-white/10 bg-white">
+          <iframe
+            src={previewUrl}
+            title={currentFile.name}
+            className="w-full h-full border-0"
+          />
+        </div>
+      );
+    }
+
+    if (textContent) {
+      return (
+        <div
+          className="fm-doc-sheet w-full overflow-auto max-h-[460px]"
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <FileText size={18} color="#3B82F6" />
+              <h3 style={{ fontSize: '0.95rem' }}>{currentFile.name}</h3>
+            </div>
+            <Badge variant="cyan">Decrypted In-Memory</Badge>
+          </div>
+          <pre className="text-xs leading-relaxed whitespace-pre-wrap break-words font-mono p-3 rounded-lg bg-black/20">
+            {textContent}
+          </pre>
         </div>
       );
     }
@@ -90,51 +203,37 @@ export default function FilePreviewPage({ file, onNavigate }) {
     if (currentFile.category === 'Archives') {
       return (
         <div className="fm-doc-sheet" style={{ transform: `scale(${zoom})` }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
-            <Archive size={22} color="#D946EF" />
-            <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name} — Verified Archive Contents</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+            <Archive size={22} color="#3B82F6" />
+            <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name} — Archive Ready</h3>
           </div>
           <p style={{ fontSize: '0.84rem', marginBottom: '16px' }}>
-            Archive decrypted in memory. Use Download to save the reconstructed archive locally.
+            Archive decrypted in memory. Use Download below to save the file locally.
           </p>
-          <div className="fm-verify-list">
-            <div className="fm-verify-item verified">
-              <span>/dataset_2026/checksums.sha256</span>
-              <Badge variant="cyan">4.2 KB</Badge>
-            </div>
-            <div className="fm-verify-item verified">
-              <span>/dataset_2026/records_part_01.json</span>
-              <Badge variant="purple">64.0 MB</Badge>
-            </div>
-            <div className="fm-verify-item verified">
-              <span>/dataset_2026/records_part_02.json</span>
-              <Badge variant="purple">64.0 MB</Badge>
-            </div>
-          </div>
+          <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
+            <Download size={16} />
+            Download Archive
+          </Button>
         </div>
       );
     }
 
-    // Default: Documents preview
     return (
       <div className="fm-doc-sheet" style={{ transform: `scale(${zoom})` }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <FileText size={22} color="#06B6D4" />
+            <FileText size={22} color="#3B82F6" />
             <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name}</h3>
           </div>
           <Badge variant="cyan">Decrypted In-Memory</Badge>
         </div>
-        <p style={{ fontSize: '0.86rem', color: 'var(--text-primary)', marginBottom: '18px' }}>
-          CryptoVault Authenticated Document Preview — All {currentFile.fragments} fragments verified against Integrity Root <code>{currentFile.integrityRoot}</code>.
+        <p style={{ fontSize: '0.85rem', marginBottom: '16px' }}>
+          This file format cannot be rendered inline in the browser. Use Download to open it locally.
         </p>
-        <div className="fm-doc-line" style={{ width: '92%' }} />
-        <div className="fm-doc-line" style={{ width: '85%' }} />
-        <div className="fm-doc-line" style={{ width: '96%' }} />
-        <div className="fm-doc-line" style={{ width: '74%', marginBottom: '22px' }} />
-        <div className="fm-doc-line" style={{ width: '88%' }} />
-        <div className="fm-doc-line" style={{ width: '91%' }} />
-        <div className="fm-doc-line" style={{ width: '64%' }} />
+        <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
+          <Download size={16} />
+          Download File
+        </Button>
       </div>
     );
   };
@@ -151,7 +250,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
               My Files
             </Button>
             <Button variant="secondary" onClick={() => onNavigate?.('file-details')}>
-              <Info size={16} color="#06B6D4" />
+              <Info size={16} color="#3B82F6" />
               File Details
             </Button>
             <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
@@ -202,7 +301,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
                   onClick={handleLockPreview}
                   style={{ height: '34px', fontSize: '0.8rem' }}
                 >
-                  <Lock size={14} color="#D946EF" />
+                  <Lock size={14} color="#EF4444" />
                   Lock & Clear
                 </Button>
               </div>
@@ -211,13 +310,13 @@ export default function FilePreviewPage({ file, onNavigate }) {
 
           <div className="fm-preview-stage">
             {unlocking ? (
-              <Loader label="Verifying AIRP fragments & reconstructing 2-of-2 AES key..." />
+              <Loader label="Verifying AIRP fragments & reconstructing file preview..." />
             ) : unlocked ? (
               renderDecryptedContent()
             ) : (
               <div className="fm-locked-box">
                 <div className="fm-locked-icon">
-                  {isTampered ? <ShieldAlert size={30} color="#D946EF" /> : <Lock size={28} />}
+                  {isTampered ? <ShieldAlert size={30} color="#EF4444" /> : <Lock size={28} />}
                 </div>
                 <h3 style={{ fontSize: '1.15rem', marginBottom: '8px' }}>
                   {isTampered ? 'Decryption Blocked by AIRP' : 'Encrypted File Locked'}
@@ -225,7 +324,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 <p style={{ fontSize: '0.87rem', marginBottom: '14px' }}>
                   {isTampered
                     ? `Fragment ${currentFile.corruptedFragment || 'mismatch'} failed SHA-256 verification. Run AIRP recovery in File Details before previewing.`
-                    : 'Enter your personal passkey on the right to decrypt your User Share, combine with the System Share, and preview this file safely in memory.'}
+                    : 'Enter your personal passkey on the right to decrypt and preview this file safely in memory.'}
                 </p>
                 {isTampered && (
                   <Button variant="primary" onClick={() => onNavigate?.('file-details')}>
@@ -242,17 +341,18 @@ export default function FilePreviewPage({ file, onNavigate }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <KeyRound size={20} color="#A855F7" />
+              <KeyRound size={20} color="#3B82F6" />
               <h3 style={{ fontSize: '1.05rem' }}>Unlock In-Memory Preview</h3>
             </div>
             <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
-              Decryption runs only after AIRP verifies fragment integrity against the blockchain record.
+              Decryption runs only after verifying fragment integrity against the file record.
             </p>
 
             <form onSubmit={handleUnlockPreview}>
               <Input
                 label="Personal Passkey"
                 type={showPasskey ? 'text' : 'password'}
+                autoComplete="new-password"
                 placeholder="Enter passkey (min. 8 chars)..."
                 value={passkey}
                 disabled={isTampered || unlocking || unlocked}
@@ -268,6 +368,13 @@ export default function FilePreviewPage({ file, onNavigate }) {
                   </button>
                 }
               />
+
+              {previewError && (
+                <div className="flex items-center gap-2 text-xs text-[#EF4444] mt-3">
+                  <AlertCircle size={15} />
+                  <span>{previewError}</span>
+                </div>
+              )}
 
               <Button
                 type="submit"
@@ -294,9 +401,9 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 >
                   <span>{step.label}</span>
                   {step.ok ? (
-                    <CheckCircle2 size={16} color="#06B6D4" />
+                    <CheckCircle2 size={16} color="#10B981" />
                   ) : (
-                    <Lock size={15} color="#A1A1B8" />
+                    <Lock size={15} color="#9CA3AF" />
                   )}
                 </div>
               ))}

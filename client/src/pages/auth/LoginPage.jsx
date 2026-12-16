@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout.jsx';
 import { Button, Input } from '../../components/ui/index.js';
 import { member1Api } from '../../services/api.js';
@@ -57,14 +57,14 @@ export function LoginPage({
       onNavigateAuth={onNavigateAuth}
       onBackHome={onBackHome}
       title="Welcome back"
-      subtitle="Enter your registered credentials to unlock your CryptoVault dashboard."
+      subtitle="Sign in to your CryptoVault account."
       footer={
         <span>
-          New to CryptoVault?{' '}
+          Don&apos;t have an account?{' '}
           <button
             type="button"
             onClick={() => onNavigateAuth('register')}
-            className="font-semibold text-[#06B6D4] hover:text-[#A855F7] transition-colors cursor-pointer"
+            className="font-medium text-[#3B82F6] hover:text-[#2563EB] transition-colors cursor-pointer"
           >
             Create an account
           </button>
@@ -72,17 +72,17 @@ export function LoginPage({
       }
     >
       {!hasUsers && (
-        <p className="mb-4 text-xs text-[#06B6D4] leading-relaxed">
-          No workspace account registered yet.{' '}
+        <div className="mb-4 rounded-[10px] bg-[#2563EB]/10 border border-[#2563EB]/25 px-3.5 py-2.5 text-xs text-[#60A5FA] leading-relaxed">
+          No account registered yet.{' '}
           <button
             type="button"
             onClick={() => onNavigateAuth('register')}
-            className="underline underline-offset-2 font-semibold hover:text-[#A855F7] transition-colors cursor-pointer"
+            className="underline underline-offset-2 font-medium hover:opacity-80 transition-opacity cursor-pointer"
           >
             Create the first account
           </button>{' '}
-          to initialize access.
-        </p>
+          to get started.
+        </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -94,7 +94,7 @@ export function LoginPage({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}
-          className="h-11 bg-[#11121F]/80"
+          className="h-11"
         />
 
         <div className="relative">
@@ -106,13 +106,13 @@ export function LoginPage({
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             leftIcon={<Lock className="w-4 h-4" />}
-            className="h-11 bg-[#11121F]/80 pr-10"
+            className="h-11 pr-10"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 top-[33px] text-[#A1A1B8] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
+            className="absolute right-3 top-[33px] text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer p-1"
           >
             {showPassword ? (
               <EyeOff className="w-4 h-4" />
@@ -123,12 +123,12 @@ export function LoginPage({
         </div>
 
         <div className="flex items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2 text-xs text-[#A1A1B8] cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 text-xs text-[#9CA3AF] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="w-4 h-4 rounded border-[rgba(168,85,247,0.35)] bg-[#11121F] accent-[#A855F7] cursor-pointer"
+              className="w-4 h-4 rounded border-white/20 bg-[#0E1117] accent-[#2563EB] cursor-pointer"
             />
             <span>Remember this device</span>
           </label>
@@ -136,16 +136,20 @@ export function LoginPage({
           <button
             type="button"
             onClick={() => onNavigateAuth('forgot-password')}
-            className="text-xs font-medium text-[#A855F7] hover:text-[#D946EF] transition-colors cursor-pointer"
+            className="text-xs font-medium text-[#3B82F6] hover:text-[#2563EB] transition-colors cursor-pointer"
           >
             Forgot password?
           </button>
         </div>
 
         {error && (
-          <p className="text-xs text-[#D946EF] pt-1" role="alert">
-            {error}
-          </p>
+          <div
+            className="flex items-start gap-2 rounded-[10px] bg-[#EF4444]/10 border border-[#EF4444]/25 px-3.5 py-2.5 text-xs text-[#EF4444]"
+            role="alert"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
         )}
 
         <Button
@@ -156,9 +160,11 @@ export function LoginPage({
           iconRight={<ArrowRight className="w-4 h-4" />}
           className="w-full mt-2"
         >
-          Sign In to Workspace
+          Sign In
         </Button>
       </form>
     </AuthLayout>
   );
 }
+
+export default LoginPage;
