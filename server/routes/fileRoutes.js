@@ -1,28 +1,19 @@
-import express from 'express';
+﻿import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
-import fs from 'node:fs';
 import crypto from 'node:crypto';
 import File from '../models/File.js';
 import { syncUploadedFileToMember4 } from '../member4.js';
+import {
+  deleteStoredFile,
+  saveBufferToGridFS,
+  streamStoredFileToResponse,
+} from '../utils/storage.js';
 
 const router = express.Router();
-const uploadDir = path.resolve('uploads');
-
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadDir),
-  filename: (_req, file, cb) => {
-    const uniqueName = `${crypto.randomUUID()}${path.extname(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 },
 });
 
@@ -45,7 +36,7 @@ const formatFileDoc = (doc) => ({
   recoveryEnabled: Boolean(doc.recoveryEnabled),
   integrityStatus: doc.integrityStatus || 'Verified',
   corruptedFragment: doc.corruptedFragment || null,
-  driveFileId: doc.driveFileId || doc.storageKey || 'local',
+  driveFileId: doc.driveFileId || doc.storageKey || 'gridfs',
   integrityRoot: doc.integrityRoot || '0xpending',
   txHash: doc.txHash || '0xpending',
   uploadedAt: doc.createdAt
@@ -57,25 +48,34 @@ const ownerFilter = (req) => ({
   $or: [{ ownerId: req.authUser.id }, { ownerEmail: req.authUser.email }],
 });
 
-// Upload a file + compute real SHA-256 integrity root + save to MongoDB
+// Upload a file + compute real SHA-256 integrity root + save payload to MongoDB GridFS
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Please select a file.' });
     }
 
-    const fileBuffer = fs.readFileSync(req.file.path);
+    const fileBuffer = req.file.buffer;
     const sha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
     const integrityRoot = `0x${sha256.slice(0, 8)}...${sha256.slice(-6)}`;
     const txHash = `0x${crypto.randomBytes(16).toString('hex').slice(0, 8)}...${crypto.randomBytes(4).toString('hex')}`;
+    const storedName = `${crypto.randomUUID()}${path.extname(req.file.originalname)}`;
+    const vaultFileId = `CV-${crypto.randomInt(1000, 9999)}`;
+
+    const gridFsId = await saveBufferToGridFS(
+      fileBuffer,
+      req.file.originalname,
+      req.file.mimetype || 'application/octet-stream',
+      { vaultFileId, ownerId: req.authUser.id }
+    );
 
     const recoveryEnabled = String(req.body?.recoveryEnabled) === 'true';
     const fragments = Math.max(1, Number(req.body?.fragments) || Math.ceil(req.file.size / (256 * 1024)));
 
     const savedFile = await File.create({
-      vaultFileId: `CV-${crypto.randomInt(1000, 9999)}`,
+      vaultFileId,
       originalName: req.file.originalname,
-      storedName: req.file.filename,
+      storedName,
       mimeType: req.file.mimetype || 'application/octet-stream',
       category: detectCategory(req.file.originalname, req.file.mimetype),
       size: req.file.size,
@@ -87,12 +87,14 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       corruptedFragment: null,
       integrityRoot,
       txHash,
-      driveFileId: `local_${req.file.filename.slice(0, 12)}`,
+      driveFileId: `gridfs_${storedName.slice(0, 12)}`,
       ownerId: req.authUser.id,
       ownerEmail: req.authUser.email,
-      storageKey: req.file.filename,
-      storageProvider: 'local',
+      storageKey: storedName,
+      gridFsId,
+      storageProvider: 'gridfs',
     });
+
     await syncUploadedFileToMember4({
       fileDoc: savedFile,
       rawBuffer: fileBuffer,
@@ -105,7 +107,6 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       file: formatFileDoc(savedFile),
     });
   } catch (error) {
-    if (req.file) fs.unlink(req.file.path, () => { });
     res.status(500).json({ error: error.message || 'File upload failed.' });
   }
 });
@@ -160,26 +161,27 @@ router.get('/:id/download', async (req, res) => {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
-    if (!fs.existsSync(filePath)) {
+    const streamed = await streamStoredFileToResponse(file, res, {
+      disposition: 'attachment',
+      fileName: file.originalName,
+    });
+    if (!streamed) {
       return res.status(404).json({ error: 'Stored file is missing on server.' });
     }
-
-    res.download(filePath, file.originalName);
   } catch {
-    res.status(500).json({ error: 'Download failed.' });
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Download failed.' });
+    }
   }
 });
 
-// Delete a file from disk + MongoDB
+// Delete a file from GridFS/disk + MongoDB
 router.delete('/:id', async (req, res) => {
   try {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-
+    await deleteStoredFile(file);
     await File.deleteOne({ _id: file._id });
     res.json({ message: 'File deleted successfully.' });
   } catch {

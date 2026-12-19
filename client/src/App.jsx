@@ -14,7 +14,7 @@ import { EmailVerificationPage } from './pages/auth/EmailVerificationPage.jsx';
 import { MainDashboardPage } from './pages/dashboard/MainDashboardPage.jsx';
 import { ProfilePage } from './pages/dashboard/ProfilePage.jsx';
 import { SettingsPage } from './pages/dashboard/SettingsPage.jsx';
-import { clearAuthToken, fileApi, member1Api, setAuthToken } from './services/api.js';
+import { clearAuthToken, fileApi, getAuthToken, member1Api, setAuthToken } from './services/api.js';
 
 // Security & Blockchain Module
 import { EncryptionStatusPage } from './pages/member4/EncryptionStatusPage.jsx';
@@ -80,6 +80,7 @@ export default function App() {
       : null;
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isRestoringSession, setIsRestoringSession] = useState(() => Boolean(getAuthToken()));
   const [publicView, setPublicView] = useState(
     initialViewParam === 'shared-with-me' ? 'auth' : 'landing'
   );
@@ -165,6 +166,40 @@ export default function App() {
 
   useEffect(() => {
     refreshBootstrapStatus();
+    if (!getAuthToken()) return;
+
+    let cancelled = false;
+    setIsRestoringSession(true);
+    member1Api
+      .getDashboard()
+      .then(async (payload) => {
+        if (cancelled) return;
+        setUser(payload.user);
+        setSessions(payload.sessions || []);
+        setActivities(payload.activities || []);
+        if (payload.settings) {
+          setSettings(payload.settings);
+        }
+        setIsAuthenticated(true);
+        setActivePage(initialViewParam === 'shared-with-me' ? 'shared-with-me' : 'dashboard');
+        if (window.location.search) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+        await loadVaultFiles();
+      })
+      .catch(() => {
+        if (cancelled) return;
+        clearAuthToken();
+        setIsAuthenticated(false);
+        setUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setIsRestoringSession(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loadDashboard = async () => {
@@ -226,6 +261,17 @@ export default function App() {
     setMobileMenuOpen(false);
     refreshBootstrapStatus();
   };
+
+  if (isRestoringSession) {
+    return (
+      <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex items-center justify-center px-4">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 mx-auto rounded-full border-2 border-[#3B82F6] border-t-transparent animate-spin" />
+          <p className="text-sm text-[#9CA3AF]">Restoring your CryptoVault session...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated || !user) {
     if (publicView === 'landing') {

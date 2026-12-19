@@ -4,15 +4,18 @@ import path from 'node:path';
 import mongoose from 'mongoose';
 import File from './models/File.js';
 import { User } from './models/User.js';
+import {
+    UPLOAD_DIR as uploadDir,
+    deleteGridFsById,
+    deleteStoredFile,
+    readGridFsBuffer,
+    readStoredFileBuffer,
+    saveBufferToGridFS,
+} from './utils/storage.js';
 
 const PBKDF2_ITERATIONS = 100000;
 const KEY_BYTES = 32;
 const INLINE_MONGO_LIMIT = 256 * 1024; // 256 KB
-const uploadDir = path.resolve('uploads');
-
-if (!fs.existsSync(uploadDir)) {
-    fs.mkdirSync(uploadDir, { recursive: true });
-}
 
 const cryptoMetaSchema = new mongoose.Schema(
     {
@@ -29,6 +32,7 @@ const cryptoMetaSchema = new mongoose.Schema(
         originalSha256: { type: String, required: true },
         encryptedBase64: { type: String, default: '' },
         encryptedDiskName: { type: String, default: '' },
+        encryptedGridFsId: { type: String, default: '' },
         status: { type: String, default: 'Encrypted' },
     },
     { timestamps: true }
@@ -111,7 +115,11 @@ function encryptAesGcm(buffer, passkey) {
     };
 }
 
-function readEncryptedBuffer(meta) {
+async function readEncryptedBuffer(meta) {
+    if (meta.encryptedGridFsId) {
+        const buf = await readGridFsBuffer(meta.encryptedGridFsId);
+        if (buf) return buf;
+    }
     if (meta.encryptedDiskName) {
         const diskPath = path.join(uploadDir, meta.encryptedDiskName);
         if (fs.existsSync(diskPath)) {
@@ -326,11 +334,10 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 if (!existingFile) {
                     return res.status(404).json({ error: 'Uploaded file not found in MongoDB.' });
                 }
-                const diskPath = path.join(uploadDir, existingFile.storedName);
-                if (!fs.existsSync(diskPath)) {
-                    return res.status(404).json({ error: 'Uploaded file binary is missing on server disk.' });
+                rawBuf = await readStoredFileBuffer(existingFile);
+                if (!rawBuf) {
+                    return res.status(404).json({ error: 'Uploaded file binary is missing on server.' });
                 }
-                rawBuf = fs.readFileSync(diskPath);
                 finalFileName = existingFile.originalName;
                 fileId = existingFile.vaultFileId;
             } else {
@@ -345,11 +352,16 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
 
             let encryptedBase64 = '';
             let encryptedDiskName = '';
+            let encryptedGridFsId = '';
             if (encryptedBuffer.length <= INLINE_MONGO_LIMIT) {
                 encryptedBase64 = encryptedBuffer.toString('base64');
             } else {
-                encryptedDiskName = `enc_${fileId}.bin`;
-                fs.writeFileSync(path.join(uploadDir, encryptedDiskName), encryptedBuffer);
+                encryptedGridFsId = await saveBufferToGridFS(
+                    encryptedBuffer,
+                    `enc_${fileId}.bin`,
+                    'application/octet-stream',
+                    { fileId, kind: 'member4_encrypted' }
+                );
             }
 
             const [latestVersion, totalLedger] = await Promise.all([
@@ -378,6 +390,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                         originalSha256,
                         encryptedBase64,
                         encryptedDiskName,
+                        encryptedGridFsId,
                         status: 'Encrypted',
                     },
                     { upsert: true, new: true }
@@ -431,7 +444,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
             if (!meta) return res.status(404).json({ error: 'Encrypted file not found.' });
 
             try {
-                decryptAesGcm(readEncryptedBuffer(meta), String(passkey || ''), meta);
+                decryptAesGcm(await readEncryptedBuffer(meta), String(passkey || ''), meta);
                 addSecurityLog({
                     userId: req.authUser.id,
                     userEmail: req.authUser.email,
@@ -471,7 +484,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
 
             let decryptedBuf;
             try {
-                decryptedBuf = decryptAesGcm(readEncryptedBuffer(meta), String(passkey || ''), meta);
+                decryptedBuf = decryptAesGcm(await readEncryptedBuffer(meta), String(passkey || ''), meta);
             } catch {
                 addSecurityLog({
                     userId: req.authUser.id,
@@ -738,10 +751,10 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
             const { fileId } = req.params;
             const [cryptoDoc, uploadedFile] = await Promise.all([
                 Member4CryptoMeta.findOne({ fileId, ...ownerFilter(req) })
-                    .select('_id fileName encryptedDiskName')
+                    .select('_id fileName encryptedDiskName encryptedGridFsId')
                     .lean(),
                 File.findOne({ vaultFileId: fileId, ...ownerFilter(req) })
-                    .select('_id originalName storedName')
+                    .select('_id originalName storedName gridFsId')
                     .lean(),
             ]);
 
@@ -751,13 +764,15 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
 
             const fileName = cryptoDoc?.fileName || uploadedFile?.originalName || fileId;
 
+            if (cryptoDoc?.encryptedGridFsId) {
+                await deleteGridFsById(cryptoDoc.encryptedGridFsId);
+            }
             if (cryptoDoc?.encryptedDiskName) {
                 const encPath = path.join(uploadDir, cryptoDoc.encryptedDiskName);
                 if (fs.existsSync(encPath)) fs.unlink(encPath, () => { });
             }
-            if (uploadedFile?.storedName) {
-                const diskPath = path.join(uploadDir, uploadedFile.storedName);
-                if (fs.existsSync(diskPath)) fs.unlink(diskPath, () => { });
+            if (uploadedFile) {
+                await deleteStoredFile(uploadedFile);
             }
 
             await Promise.all([
@@ -793,10 +808,10 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
 
             const [cryptoDocs, uploadedFiles] = await Promise.all([
                 Member4CryptoMeta.find({ fileId: { $in: fileIds }, ...ownerFilter(req) })
-                    .select('_id fileId fileName encryptedDiskName')
+                    .select('_id fileId fileName encryptedDiskName encryptedGridFsId')
                     .lean(),
                 File.find({ vaultFileId: { $in: fileIds }, ...ownerFilter(req) })
-                    .select('_id vaultFileId originalName storedName')
+                    .select('_id vaultFileId originalName storedName gridFsId')
                     .lean(),
             ]);
 
@@ -810,16 +825,16 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
             }
 
             for (const d of cryptoDocs) {
+                if (d.encryptedGridFsId) {
+                    await deleteGridFsById(d.encryptedGridFsId);
+                }
                 if (d.encryptedDiskName) {
                     const encPath = path.join(uploadDir, d.encryptedDiskName);
                     if (fs.existsSync(encPath)) fs.unlink(encPath, () => { });
                 }
             }
             for (const f of uploadedFiles) {
-                if (f.storedName) {
-                    const diskPath = path.join(uploadDir, f.storedName);
-                    if (fs.existsSync(diskPath)) fs.unlink(diskPath, () => { });
-                }
+                await deleteStoredFile(f);
             }
 
             const idList = Array.from(foundIds);

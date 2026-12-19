@@ -84,10 +84,14 @@ const fileSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    gridFsId: {
+      type: String,
+      default: '',
+    },
     storageProvider: {
       type: String,
-      enum: ['local', 'cloud'],
-      default: 'local',
+      enum: ['local', 'cloud', 'gridfs'],
+      default: 'gridfs',
     },
   },
   { timestamps: true }
