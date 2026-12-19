@@ -1,18 +1,22 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
-import { registerMember4Routes } from './member4.js';
 import { registerShareRoutes } from './routes/shareRoutes.js';
+import { registerMember4Routes } from './member4.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
 
-dotenv.config();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const PORT = process.env.PORT || 3000;
 const app = express();
+
 app.use(express.json({ limit: '15mb' }));
 
 const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -51,13 +55,19 @@ async function sendEmail({ to, subject, text, html }) {
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     throw new Error('Email service is not configured (SMTP_USER / SMTP_PASS missing in .env).');
   }
-  await mailTransporter.sendMail({
-    from: `"CryptoVault Security" <${process.env.SMTP_USER}>`,
-    to,
-    subject,
-    text,
-    html,
-  });
+  try {
+    await mailTransporter.sendMail({
+      from: `"CryptoVault Security" <${process.env.SMTP_USER}>`,
+      to,
+      subject,
+      text,
+      html,
+    });
+    console.log(`✅ Email sent successfully to ${to}`);
+  } catch (err) {
+    console.error(`❌ Failed to send email to ${to}:`, err.message);
+    throw err;
+  }
 }
 
 const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({
@@ -146,13 +156,13 @@ const requireAuth = async (req, res, next) => {
     req.authUser = user;
     req.authSession = session;
     next();
-  } catch (err) {
-    console.error('Auth error:', err.message);
-    res.status(500).json({ error: `Authentication check failed: ${err.message}` });
+  } catch {
+    res.status(500).json({ error: 'Authentication check failed.' });
   }
 };
 
 app.use('/api/files', requireAuth, fileRoutes);
+registerShareRoutes(app, requireAuth, sendEmail, recordActivity);
 
 app.get('/api/auth/status', async (_req, res) => {
   const count = await User.countDocuments();
@@ -414,15 +424,24 @@ app.delete('/api/account', requireAuth, async (req, res) => {
 });
 
 registerMember4Routes(app, requireAuth, recordActivity);
-registerShareRoutes(app, requireAuth, sendEmail, recordActivity);
 
 const startServer = async () => {
   try {
     if (!process.env.MONGODB_URI) {
       throw new Error('MONGODB_URI is missing from .env');
     }
+
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('MongoDB connected successfully!');
+
+    mailTransporter.verify((err) => {
+      if (err) {
+        console.error('❌ Gmail SMTP Error:', err.message);
+      } else {
+        console.log('✅ Gmail SMTP Ready to send emails!');
+      }
+    });
+
     app.listen(PORT, () => {
       console.log(`CryptoVault server running on http://localhost:${PORT}`);
     });

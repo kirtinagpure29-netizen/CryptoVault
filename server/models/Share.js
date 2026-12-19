@@ -89,13 +89,27 @@ const shareSchema = new mongoose.Schema(
     },
     channel: {
       type: String,
-      enum: ['direct', 'email'],
+      enum: ['direct', 'email', 'reshare'],
       default: 'direct',
     },
     permission: {
       type: String,
-      enum: ['download_decrypt', 'view_verify', 'time_limited'],
-      default: 'download_decrypt',
+      enum: ['view_only', 'download_decrypt', 'view_verify', 'time_limited', 'custom'],
+      default: 'view_only',
+    },
+    permissions: {
+      view: { type: Boolean, default: true },
+      edit: { type: Boolean, default: false },
+      download: { type: Boolean, default: false },
+      reshare: { type: Boolean, default: false },
+    },
+    parentShareId: {
+      type: String,
+      default: '',
+    },
+    resharedFromEmail: {
+      type: String,
+      default: '',
     },
     status: {
       type: String,
@@ -194,7 +208,18 @@ const shareEventSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: ['grant', 'email', 'unwrap', 'download', 'verify', 'revoke', 'policy', 'denied'],
+      enum: [
+        'grant',
+        'email',
+        'unwrap',
+        'download',
+        'edit',
+        'reshare',
+        'verify',
+        'revoke',
+        'policy',
+        'denied',
+      ],
       default: 'grant',
     },
     eventLabel: {
@@ -250,3 +275,4 @@ const shareEventSchema = new mongoose.Schema(
 
 export const Share = mongoose.models.Share || mongoose.model('Share', shareSchema);
 export const ShareEvent = mongoose.models.ShareEvent || mongoose.model('ShareEvent', shareEventSchema);
+

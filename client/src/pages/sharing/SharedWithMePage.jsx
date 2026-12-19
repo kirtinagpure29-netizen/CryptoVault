@@ -7,29 +7,21 @@ import {
   Eye,
   EyeOff,
   FileText,
-  Inbox,
-  KeyRound,
   Lock,
   RefreshCw,
+  Share2,
   ShieldAlert,
-  ShieldCheck,
   Unlock,
   UserX,
 } from 'lucide-react';
 import { Button, Card, Modal, PageHeader, Table } from '../../components/ui';
 import { shareApi } from '../../services/api.js';
 
-const PERMISSION_LABELS = {
-  download_decrypt: 'View & Download',
-  view_verify: 'View Only (Read-Only)',
-  time_limited: 'Time-Limited Access',
-};
-
 const STATUS_META = {
   active: {
-    label: 'Active Access',
-    colorClass: 'text-[#3B82F6]',
-    icon: <KeyRound className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />,
+    label: 'Active',
+    colorClass: 'text-emerald-400',
+    icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />,
   },
   expired: {
     label: 'Expired',
@@ -38,28 +30,40 @@ const STATUS_META = {
   },
   revoked: {
     label: 'Revoked',
-    colorClass: 'text-red-400',
-    icon: <UserX className="w-3.5 h-3.5 text-red-400 shrink-0" />,
+    colorClass: 'text-[#F87171]',
+    icon: <UserX className="w-3.5 h-3.5 text-[#F87171] shrink-0" />,
   },
 };
 
-export const SharedWithMePage = ({ isRefreshing = false }) => {
+export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }) => {
   const [shares, setShares] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedShare, setSelectedShare] = useState(null);
+  const [autoOpenedId, setAutoOpenedId] = useState(null);
 
   const [passkeyInput, setPasskeyInput] = useState('');
   const [showPasskey, setShowPasskey] = useState(false);
   const [unlockTokens, setUnlockTokens] = useState({});
-  const [unwrappedInfo, setUnwrappedInfo] = useState({});
 
-  const [previewState, setPreviewState] = useState({ url: null, mimeType: '', textContent: '', loading: false });
+  const [previewState, setPreviewState] = useState({
+    url: null,
+    mimeType: '',
+    textContent: '',
+    loading: false,
+  });
   const [unwrappingId, setUnwrappingId] = useState(null);
-  const [verifyingId, setVerifyingId] = useState(null);
   const [downloading, setDownloading] = useState(false);
-  const [computedDigestNote, setComputedDigestNote] = useState(null);
   const [downloadBanner, setDownloadBanner] = useState(null);
   const [actionError, setActionError] = useState(null);
+
+  // Reshare state
+  const [showReshareBox, setShowReshareBox] = useState(false);
+  const [reshareEmail, setReshareEmail] = useState('');
+  const [reshareAllowDownload, setReshareAllowDownload] = useState(false);
+  const [reshareAllowReshare, setReshareAllowReshare] = useState(false);
+  const [reshareHours, setReshareHours] = useState(24);
+  const [resharing, setResharing] = useState(false);
+  const [reshareSuccess, setReshareSuccess] = useState('');
 
   const clearPreviewUrl = () => {
     setPreviewState((prev) => {
@@ -72,20 +76,31 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
     setLoading(true);
     try {
       const data = await shareApi.listSharedWithMe();
-      setShares(data.shares || []);
+      const list = data.shares || [];
+      setShares(list);
+      return list;
     } catch {
       setShares([]);
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadIncoming();
+    loadIncoming().then((list) => {
+      if (initialShareId && autoOpenedId !== initialShareId) {
+        const target = list.find((s) => s.id === initialShareId);
+        if (target) {
+          setAutoOpenedId(initialShareId);
+          openVaultModal(target);
+        }
+      }
+    });
     return () => {
       clearPreviewUrl();
     };
-  }, []);
+  }, [initialShareId]);
 
   const loadLivePreview = async (item, authSecret) => {
     clearPreviewUrl();
@@ -115,12 +130,16 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
     setSelectedShare(row);
     setPasskeyInput('');
     setShowPasskey(false);
-    setComputedDigestNote(null);
     setDownloadBanner(null);
     setActionError(null);
+    setShowReshareBox(false);
+    setReshareEmail('');
+    setReshareAllowDownload(Boolean(row.permissions?.download));
+    setReshareAllowReshare(false);
+    setReshareSuccess('');
 
     if (row.status === 'active' && !row.passkeyProtected) {
-      await handleUnwrapAndOpen(row, '');
+      await handleUnlockAndOpen(row, '');
     } else if (row.status === 'active' && unlockTokens[row.id]) {
       await loadLivePreview(row, { unlockToken: unlockTokens[row.id] });
     }
@@ -131,14 +150,16 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
     setSelectedShare(null);
     setPasskeyInput('');
     setActionError(null);
+    setShowReshareBox(false);
+    setReshareSuccess('');
   };
 
-  const handleUnwrapAndOpen = async (item, overridePasskey) => {
+  const handleUnlockAndOpen = async (item, overridePasskey) => {
     if (item.status !== 'active') return;
     const keyToUse = overridePasskey !== undefined ? overridePasskey : passkeyInput.trim();
 
     if (item.passkeyProtected && !keyToUse && !unlockTokens[item.id]) {
-      setActionError('Enter the Share Passkey provided by the sender.');
+      setActionError('Enter the temporary password from your email.');
       return;
     }
 
@@ -150,10 +171,6 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
       if (res?.unlockToken) {
         setUnlockTokens((prev) => ({ ...prev, [item.id]: res.unlockToken }));
       }
-      setUnwrappedInfo((prev) => ({
-        ...prev,
-        [item.id]: res.previewText || 'File unlocked.',
-      }));
       if (res?.share) {
         setShares((prev) => prev.map((s) => (s.id === item.id ? res.share : s)));
         setSelectedShare(res.share);
@@ -163,35 +180,14 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
         unlockToken: res?.unlockToken || unlockTokens[item.id] || '',
       });
     } catch (err) {
-      setActionError(err.message || 'Failed to unlock shared file.');
+      setActionError(err.message || 'Incorrect temporary password.');
     } finally {
       setUnwrappingId(null);
     }
   };
 
-  const handleVerifyIntegrity = async (item) => {
-    setVerifyingId(item.id);
-    setActionError(null);
-    try {
-      const res = await shareApi.verifySharedFile(item.id);
-      if (res?.share) {
-        setShares((prev) => prev.map((s) => (s.id === item.id ? res.share : s)));
-        setSelectedShare(res.share);
-      }
-      setComputedDigestNote(
-        res.verified
-          ? `SHA-256 verified (${res.computedSha256?.slice(0, 18)}...)`
-          : 'Integrity mismatch detected!'
-      );
-    } catch (err) {
-      setActionError(err.message || 'Verification failed.');
-    } finally {
-      setVerifyingId(null);
-    }
-  };
-
-  const handleDownloadDecrypted = async (item) => {
-    if (item.status !== 'active' || item.permission === 'view_verify') return;
+  const handleDownload = async (item) => {
+    if (item.status !== 'active' || !item.permissions?.download) return;
     setDownloading(true);
     setActionError(null);
     try {
@@ -199,7 +195,7 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
         sharePasskey: passkeyInput.trim(),
         unlockToken: unlockTokens[item.id] || '',
       });
-      setDownloadBanner('Original file retrieved safely from CryptoVault.');
+      setDownloadBanner('File downloaded successfully.');
       await loadIncoming();
     } catch (err) {
       setActionError(err.message || 'Download failed.');
@@ -208,23 +204,56 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
     }
   };
 
+  const handleReshare = async (e) => {
+    e.preventDefault();
+    if (!selectedShare || !reshareEmail.trim()) return;
+    setResharing(true);
+    setActionError(null);
+    setReshareSuccess('');
+    try {
+      const res = await shareApi.reshareFile(
+        selectedShare.id,
+        {
+          recipientEmail: reshareEmail.trim().toLowerCase(),
+          permissions: {
+            viewOnly: !reshareAllowDownload && !reshareAllowReshare,
+            edit: false,
+            download: Boolean(selectedShare.permissions?.download && reshareAllowDownload),
+            reshare: Boolean(selectedShare.permissions?.reshare && reshareAllowReshare),
+          },
+          durationHours: reshareHours,
+        },
+        {
+          sharePasskey: passkeyInput.trim(),
+          unlockToken: unlockTokens[selectedShare.id] || '',
+        }
+      );
+      setReshareSuccess(
+        `Reshared with ${reshareEmail.trim()}. Temporary password: ${res.temporaryPassword}`
+      );
+      setReshareEmail('');
+    } catch (err) {
+      setActionError(err.message || 'Reshare failed.');
+    } finally {
+      setResharing(false);
+    }
+  };
+
   const stats = useMemo(() => {
     const active = shares.filter((s) => s.status === 'active').length;
-    const passkeyLocked = shares.filter((s) => s.status === 'active' && s.passkeyProtected).length;
-    const blocked = shares.filter((s) => s.status !== 'active').length;
-    return { total: shares.length, active, passkeyLocked, blocked };
+    const locked = shares.filter((s) => s.status === 'active' && s.passkeyProtected).length;
+    const closed = shares.filter((s) => s.status !== 'active').length;
+    return { total: shares.length, active, locked, closed };
   }, [shares]);
 
   const columns = [
     {
       key: 'fileName',
-      header: 'Shared File',
+      header: 'File',
       render: (row) => (
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#F3F4F6] truncate max-w-[210px]">{row.fileName}</p>
-          <p className="text-xs text-[#9CA3AF] font-mono-tabular">
-            {row.vaultFileId} · {row.sizeLabel}
-          </p>
+          <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[210px]">{row.fileName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.sizeLabel}</p>
         </div>
       ),
     },
@@ -233,38 +262,32 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
       header: 'Shared By',
       render: (row) => (
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#F3F4F6]">{row.senderName}</p>
-          <p className="text-xs text-[#9CA3AF] truncate max-w-[180px]">{row.senderEmail}</p>
+          <p className="text-sm font-medium text-[#F8FAFC]">{row.senderName}</p>
+          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.senderEmail}</p>
         </div>
       ),
     },
     {
-      key: 'permission',
-      header: 'Policy & Duration',
+      key: 'permissionLabel',
+      header: 'Permissions',
       render: (row) => (
-        <div>
-          <p className="text-xs font-medium text-[#F3F4F6]">
-            {PERMISSION_LABELS[row.permission] || row.permission}
-          </p>
-          <p className="text-xs text-[#9CA3AF]">
-            {row.expiresAt ? `Expires ${row.expiresAt} UTC` : 'Active until revoked'}
-          </p>
-        </div>
+        <span className="text-xs font-medium text-[#60A5FA] whitespace-nowrap">
+          {row.permissionLabel || 'View Only'}
+        </span>
       ),
     },
     {
-      key: 'passkeyProtected',
-      header: 'Lock',
+      key: 'expiresAt',
+      header: 'Expires',
       render: (row) => (
-        <span className="inline-flex items-center gap-1.5 text-xs text-[#9CA3AF]">
-          <Lock className="w-3.5 h-3.5 text-[#3B82F6]" />
-          <span>{row.passkeyProtected ? 'Passkey Required' : 'Direct Access'}</span>
+        <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+          {row.expiresAt || 'Until revoked'}
         </span>
       ),
     },
     {
       key: 'status',
-      header: 'State',
+      header: 'Status',
       render: (row) => {
         const meta = STATUS_META[row.status] || STATUS_META.active;
         return (
@@ -288,7 +311,7 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
             openVaultModal(row);
           }}
         >
-          {row.status === 'active' ? 'Open File' : 'Inspect'}
+          {row.status === 'active' ? 'Open File' : 'Details'}
         </Button>
       ),
     },
@@ -299,17 +322,20 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
     selectedShare.status === 'active' &&
     (!selectedShare.passkeyProtected || Boolean(unlockTokens[selectedShare.id]));
 
+  const canDownload = Boolean(selectedShare?.permissions?.download);
+  const canReshare = Boolean(selectedShare?.permissions?.reshare);
+
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Incoming Encrypted Files"
+        kicker="Secure File Sharing"
         title="Shared with Me"
-        description="Unlock incoming files with the sender's Share Passkey, verify SHA-256 integrity, and preview or download according to policy."
+        description="Open files shared with you using your temporary access password."
         actions={
           <Button
             variant="secondary"
             size="sm"
-            leftIcon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
+            icon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
             onClick={loadIncoming}
           >
             Refresh
@@ -317,74 +343,69 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
         }
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         <Card>
-          <p className="text-xs text-[#9CA3AF]">Total Incoming</p>
-          <p className="mt-1 text-2xl font-semibold text-[#F3F4F6] tabular-nums">{stats.total}</p>
+          <p className="text-xs text-[#94A3B8]">Total Received</p>
+          <p className="mt-1 text-2xl font-semibold text-[#F8FAFC] tabular-nums">{stats.total}</p>
         </Card>
         <Card>
-          <p className="text-xs text-[#9CA3AF]">Active Shares</p>
-          <p className="mt-1 text-2xl font-semibold text-[#3B82F6] tabular-nums">{stats.active}</p>
+          <p className="text-xs text-[#94A3B8]">Active</p>
+          <p className="mt-1 text-2xl font-semibold text-[#60A5FA] tabular-nums">{stats.active}</p>
         </Card>
         <Card>
-          <p className="text-xs text-[#9CA3AF]">Passkey Protected</p>
-          <p className="mt-1 text-2xl font-semibold text-[#F3F4F6] tabular-nums">{stats.passkeyLocked}</p>
+          <p className="text-xs text-[#94A3B8]">Password Protected</p>
+          <p className="mt-1 text-2xl font-semibold text-[#F8FAFC] tabular-nums">{stats.locked}</p>
         </Card>
         <Card>
-          <p className="text-xs text-[#9CA3AF]">Revoked / Expired</p>
-          <p className="mt-1 text-2xl font-semibold text-[#9CA3AF] tabular-nums">{stats.blocked}</p>
+          <p className="text-xs text-[#94A3B8]">Expired / Revoked</p>
+          <p className="mt-1 text-2xl font-semibold text-[#94A3B8] tabular-nums">{stats.closed}</p>
         </Card>
       </section>
 
       <Table
         columns={columns}
         data={shares}
+        rowKey={(row) => row.id}
+        loading={loading}
         onRowClick={openVaultModal}
-        selectedRowId={selectedShare?.id ?? null}
-        emptyState={
-          <Card className="text-center py-12 space-y-2">
-            <Inbox className="w-8 h-8 text-[#3B82F6] mx-auto" />
-            <p className="text-sm font-medium text-[#F3F4F6]">No files shared with you yet</p>
-            <p className="text-xs text-[#9CA3AF]">
-              Files shared with your verified CryptoVault email will appear here automatically.
-            </p>
-          </Card>
-        }
+        emptyTitle="No files shared with you yet"
+        emptyDescription="Files shared with your email will appear here."
       />
 
       <Modal
         isOpen={Boolean(selectedShare)}
         onClose={handleCloseModal}
-        title={selectedShare?.fileName ?? 'Shared File Vault'}
+        title={selectedShare?.fileName ?? 'Shared File'}
         subtitle={
           selectedShare
-            ? `From ${selectedShare.senderName} (${selectedShare.senderEmail}) · ${
-                PERMISSION_LABELS[selectedShare.permission] || selectedShare.permission
-              }`
+            ? `From ${selectedShare.senderName} · ${selectedShare.permissionLabel || 'View Only'}`
             : ''
         }
+        size="lg"
         footer={
           selectedShare && (
             <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              <Button
-                variant="secondary"
-                loading={verifyingId === selectedShare.id}
-                leftIcon={<ShieldCheck className="w-4 h-4" />}
-                onClick={() => handleVerifyIntegrity(selectedShare)}
-                disabled={selectedShare.status !== 'active'}
-              >
-                Verify Integrity
-              </Button>
+              <div className="flex items-center gap-2">
+                {isSelectedUnlocked && canReshare && (
+                  <Button
+                    variant="secondary"
+                    icon={<Share2 className="w-4 h-4" />}
+                    onClick={() => setShowReshareBox((v) => !v)}
+                  >
+                    Reshare
+                  </Button>
+                )}
+              </div>
 
               <div className="flex items-center gap-2">
-                {isSelectedUnlocked && selectedShare.permission !== 'view_verify' && (
+                {isSelectedUnlocked && canDownload && (
                   <Button
                     variant="primary"
                     loading={downloading}
-                    leftIcon={<Download className="w-4 h-4" />}
-                    onClick={() => handleDownloadDecrypted(selectedShare)}
+                    icon={<Download className="w-4 h-4" />}
+                    onClick={() => handleDownload(selectedShare)}
                   >
-                    Download File
+                    Download
                   </Button>
                 )}
                 <Button variant="secondary" onClick={handleCloseModal}>
@@ -398,45 +419,38 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
         {selectedShare && (
           <div className="space-y-4">
             {actionError && (
-              <div className="p-3 rounded-[10px] bg-red-500/10 border border-red-500/30 flex items-start gap-2 text-xs text-red-400">
+              <div className="p-3 rounded-[8px] bg-[#EF4444]/10 border border-[#EF4444]/30 flex items-start gap-2 text-xs text-[#F87171]">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{actionError}</span>
               </div>
             )}
 
-            {computedDigestNote && (
-              <div className="p-3 rounded-[10px] bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2 text-xs text-emerald-400">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{computedDigestNote}</span>
-              </div>
-            )}
-
             {selectedShare.status !== 'active' ? (
-              <div className="p-4 rounded-[12px] bg-red-500/10 border border-red-500/30 space-y-1.5">
-                <p className="text-sm font-semibold text-red-400 flex items-center gap-2">
+              <div className="p-4 rounded-[10px] bg-[#EF4444]/10 border border-[#EF4444]/30 space-y-1.5">
+                <p className="text-sm font-semibold text-[#F87171] flex items-center gap-2">
                   <ShieldAlert className="w-4 h-4" />
-                  {selectedShare.status === 'revoked' ? 'Access Revoked by Sender' : 'Access Duration Expired'}
+                  {selectedShare.status === 'revoked' ? 'Access Revoked' : 'Access Expired'}
                 </p>
-                <p className="text-xs text-[#D1D5DB]">
+                <p className="text-xs text-[#CBD5E1]">
                   {selectedShare.status === 'revoked'
-                    ? 'The sender revoked this grant. Even with the Share Passkey, this file cannot be opened.'
-                    : `Access expired (${selectedShare.expiresAt || 'limit reached'}). Contact ${selectedShare.senderName} for a new share grant.`}
+                    ? 'The file owner has revoked access to this file.'
+                    : `This share expired (${selectedShare.expiresAt || 'limit reached'}).`}
                 </p>
               </div>
             ) : selectedShare.passkeyProtected && !unlockTokens[selectedShare.id] ? (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  handleUnwrapAndOpen(selectedShare);
+                  handleUnlockAndOpen(selectedShare);
                 }}
-                className="p-4 rounded-[12px] bg-[#0E1117] border border-white/[0.10] space-y-3"
+                className="p-4 rounded-[10px] bg-[#0B0E14] border border-white/10 space-y-3"
               >
                 <div className="flex items-start gap-2.5">
                   <Lock className="w-4 h-4 text-[#3B82F6] shrink-0 mt-0.5" />
                   <div>
-                    <p className="text-sm font-medium text-[#F3F4F6]">Enter Share Passkey to Open</p>
-                    <p className="text-xs text-[#9CA3AF]">
-                      {selectedShare.senderName} protected this file with a separate passkey. Once unlocked, you can open it freely while active.
+                    <p className="text-sm font-medium text-[#F8FAFC]">Enter Temporary Password</p>
+                    <p className="text-xs text-[#94A3B8]">
+                      Enter the temporary access password sent to your email to open this file.
                     </p>
                   </div>
                 </div>
@@ -447,14 +461,14 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
                       type={showPasskey ? 'text' : 'password'}
                       value={passkeyInput}
                       onChange={(e) => setPasskeyInput(e.target.value)}
-                      placeholder="Enter Share Passkey..."
+                      placeholder="e.g. CV-XXXX-XXXX"
                       autoComplete="off"
-                      className="w-full h-10 pl-3 pr-10 rounded-[10px] bg-[#131720] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
+                      className="w-full h-10 pl-3 pr-10 rounded-[8px] bg-[#131720] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPasskey((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9CA3AF] hover:text-[#F3F4F6]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F8FAFC]"
                     >
                       {showPasskey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -463,7 +477,7 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
                     type="submit"
                     variant="primary"
                     loading={unwrappingId === selectedShare.id}
-                    leftIcon={<Unlock className="w-4 h-4" />}
+                    icon={<Unlock className="w-4 h-4" />}
                   >
                     Unlock
                   </Button>
@@ -471,22 +485,22 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
               </form>
             ) : (
               <div className="space-y-3">
-                <div className="p-3 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-between text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#3B82F6]">
+                <div className="p-3 rounded-[8px] bg-[#0B0E14] border border-white/10 flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#60A5FA]">
                     <Unlock className="w-3.5 h-3.5" />
-                    {unwrappedInfo[selectedShare.id] || 'Access active'}
+                    <span>{selectedShare.permissionLabel || 'View Only'}</span>
                   </span>
-                  <span className="text-[#9CA3AF]">
-                    {selectedShare.expiresAt ? `Expires ${selectedShare.expiresAt} UTC` : 'No expiry'}
+                  <span className="text-[#94A3B8]">
+                    {selectedShare.expiresAt ? `Expires ${selectedShare.expiresAt}` : 'Active'}
                   </span>
                 </div>
 
                 {previewState.loading ? (
-                  <div className="h-56 rounded-[12px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-xs text-[#9CA3AF]">
-                    Loading decrypted preview...
+                  <div className="h-52 rounded-[10px] bg-[#0B0E14] border border-white/10 flex items-center justify-center text-xs text-[#94A3B8]">
+                    Loading preview...
                   </div>
                 ) : previewState.url && previewState.mimeType.startsWith('image/') ? (
-                  <div className="rounded-[12px] overflow-hidden bg-[#0E1117] border border-white/[0.08] p-2 flex justify-center">
+                  <div className="rounded-[10px] overflow-hidden bg-[#0B0E14] border border-white/10 p-2 flex justify-center">
                     <img
                       src={previewState.url}
                       alt={selectedShare.fileName}
@@ -497,31 +511,82 @@ export const SharedWithMePage = ({ isRefreshing = false }) => {
                   <iframe
                     src={previewState.url}
                     title={selectedShare.fileName}
-                    className="w-full h-[360px] rounded-[12px] border border-white/[0.08] bg-white"
+                    className="w-full h-[360px] rounded-[10px] border border-white/10 bg-white"
                   />
                 ) : previewState.textContent ? (
-                  <pre className="p-3.5 rounded-[12px] bg-[#0E1117] border border-white/[0.08] text-xs text-[#E5E7EB] overflow-auto max-h-[320px] whitespace-pre-wrap">
+                  <pre className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10 text-xs text-[#F8FAFC] overflow-auto max-h-[320px] whitespace-pre-wrap">
                     {previewState.textContent}
                   </pre>
                 ) : (
-                  <div className="p-6 rounded-[12px] bg-[#0E1117] border border-white/[0.08] text-center space-y-2">
+                  <div className="p-6 rounded-[10px] bg-[#0B0E14] border border-white/10 text-center space-y-2">
                     <FileText className="w-7 h-7 text-[#3B82F6] mx-auto" />
-                    <p className="text-xs text-[#9CA3AF]">
-                      Inline preview unavailable for this file format ({selectedShare.extension}). Use Download File below if permitted.
+                    <p className="text-xs text-[#94A3B8]">
+                      Preview unavailable for .{selectedShare.extension} files.
+                      {canDownload ? ' Click Download below.' : ''}
                     </p>
                   </div>
                 )}
 
-                {selectedShare.permission === 'view_verify' && (
-                  <p className="text-xs text-[#9CA3AF]">
-                    Read-Only Mode: Download is disabled by sender policy.
+                {!canDownload && !canReshare && (
+                  <p className="text-xs text-[#94A3B8]">
+                    View Only: Download and Reshare are disabled by the owner.
                   </p>
+                )}
+
+                {showReshareBox && canReshare && (
+                  <form
+                    onSubmit={handleReshare}
+                    className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-[#3B82F6]/40 space-y-3"
+                  >
+                    <p className="text-xs font-medium text-[#60A5FA]">Reshare File</p>
+                    <input
+                      type="email"
+                      required
+                      value={reshareEmail}
+                      onChange={(e) => setReshareEmail(e.target.value)}
+                      placeholder="Recipient email..."
+                      className="w-full h-9 px-3 rounded-[8px] bg-[#131720] border border-white/12 text-xs text-[#F8FAFC]"
+                    />
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#CBD5E1]">
+                      {canDownload && (
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={reshareAllowDownload}
+                            onChange={(e) => setReshareAllowDownload(e.target.checked)}
+                          />
+                          <span>Allow Download</span>
+                        </label>
+                      )}
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={reshareAllowReshare}
+                          onChange={(e) => setReshareAllowReshare(e.target.checked)}
+                        />
+                        <span>Allow Reshare</span>
+                      </label>
+                      <select
+                        value={reshareHours}
+                        onChange={(e) => setReshareHours(Number(e.target.value))}
+                        className="h-8 px-2 rounded-[6px] bg-[#131720] border border-white/12 text-xs text-[#F8FAFC]"
+                      >
+                        <option value={2}>2 Hours</option>
+                        <option value={24}>1 Day</option>
+                        <option value={48}>2 Days</option>
+                      </select>
+                      <Button type="submit" size="sm" variant="primary" loading={resharing}>
+                        Send
+                      </Button>
+                    </div>
+                    {reshareSuccess && <p className="text-xs text-emerald-400">{reshareSuccess}</p>}
+                  </form>
                 )}
               </div>
             )}
 
             {downloadBanner && (
-              <div className="p-3 rounded-[10px] bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2 text-xs text-emerald-400">
+              <div className="p-3 rounded-[8px] bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2 text-xs text-emerald-400">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{downloadBanner}</span>
               </div>

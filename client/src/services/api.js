@@ -171,6 +171,38 @@ export const shareApi = {
       method: 'POST',
       body: JSON.stringify({ sharePasskey }),
     }),
+  editSharedFileText: (id, content, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const headers = {};
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+    return request(`/api/shares/${encodeURIComponent(id)}/edit`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ content }),
+    });
+  },
+  editSharedFileUpload: (id, file, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const headers = {};
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+    return request(`/api/shares/${encodeURIComponent(id)}/edit-file`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+  },
+  reshareFile: (id, body, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const headers = {};
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+    return request(`/api/shares/${encodeURIComponent(id)}/reshare`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+  },
   getHistory: () => request('/api/shares/history'),
   previewSharedFileBlob: async (id, { sharePasskey = '', unlockToken = '' } = {}) => {
     const headers = {};

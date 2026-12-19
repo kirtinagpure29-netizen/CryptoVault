@@ -1,41 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Clock,
   Copy,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Mail,
   Plus,
   RefreshCw,
   Send,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { Button, Card, PageHeader, Table } from '../../components/ui';
 import { shareApi } from '../../services/api.js';
 
-const PERMISSION_LABELS = {
-  download_decrypt: 'View & Download',
-  view_verify: 'View Only (Read-Only)',
-  time_limited: 'Time-Limited Access',
-};
-
 const DURATION_PRESETS = [
-  { id: '1h', label: '1 Hour', hours: 1 },
-  { id: '24h', label: '24 Hours', hours: 24 },
-  { id: '7d', label: '7 Days', hours: 168 },
-  { id: 'never', label: 'Until Revoked', hours: null },
+  { id: '2h', label: '2 Hours', hours: 2 },
+  { id: '1d', label: '1 Day', hours: 24 },
+  { id: '2d', label: '2 Days', hours: 48 },
   { id: 'custom', label: 'Custom', hours: 'custom' },
 ];
-
-const generatePasskey = () => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const pick = () => chars[Math.floor(Math.random() * chars.length)];
-  return `CV-${pick()}${pick()}${pick()}${pick()}-${pick()}${pick()}${pick()}${pick()}`;
-};
 
 export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefreshing = false }) {
   const [files, setFiles] = useState([]);
@@ -44,20 +27,18 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
   const [recipients, setRecipients] = useState([]);
   const [emailError, setEmailError] = useState('');
 
-  const [permission, setPermission] = useState('download_decrypt');
-  const [durationPreset, setDurationPreset] = useState('24h');
+  const [allowDownload, setAllowDownload] = useState(true);
+  const [allowReshare, setAllowReshare] = useState(false);
+  const [durationPreset, setDurationPreset] = useState('1d');
   const [customExpiry, setCustomExpiry] = useState('');
-  const [sharePasskey, setSharePasskey] = useState('');
-  const [showPasskey, setShowPasskey] = useState(false);
   const [message, setMessage] = useState('');
-  const [includeBlockchainReceipt, setIncludeBlockchainReceipt] = useState(true);
 
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
-  const [sendSuccess, setSendSuccess] = useState('');
+  const [issuedList, setIssuedList] = useState([]);
   const [emailWarning, setEmailWarning] = useState('');
-  const [copiedPasskey, setCopiedPasskey] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -81,13 +62,19 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [propFiles.length]);
 
   const selectedFile = files.find((f) => f.mongoId === selectedFileId) || files[0] || null;
+  const isViewOnly = !allowDownload && !allowReshare;
+
+  const handleSelectViewOnly = () => {
+    setAllowDownload(false);
+    setAllowReshare(false);
+  };
 
   const handleAddEmail = async () => {
     const normalized = emailInput.trim().toLowerCase();
-    if (!normalized || !normalized.includes('@')) {
+    if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
       setEmailError('Enter a valid email address.');
       return;
     }
@@ -105,21 +92,19 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
           id: `rec-${Date.now()}`,
           email: lookup.email,
           registered: Boolean(lookup.registered),
-          recipientName: lookup.recipientName,
         },
       ]);
       setEmailInput('');
     } catch (err) {
-      setEmailError(err.message || 'Lookup failed.');
+      setEmailError(err.message || 'Could not verify email.');
     }
   };
 
-  const handleCopyPasskey = async () => {
-    if (!sharePasskey) return;
+  const handleCopy = async (id, value) => {
     try {
-      await navigator.clipboard.writeText(sharePasskey);
-      setCopiedPasskey(true);
-      setTimeout(() => setCopiedPasskey(false), 1800);
+      await navigator.clipboard.writeText(value);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 1600);
     } catch {
       // ignore
     }
@@ -135,7 +120,7 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
 
     if (chosenPreset?.hours === 'custom') {
       if (!customExpiry) {
-        setEmailError('Select a custom expiration date and time.');
+        setEmailError('Select a custom expiry date and time.');
         return;
       }
       expiresAt = new Date(customExpiry).toISOString();
@@ -143,19 +128,8 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
       durationHours = chosenPreset.hours;
     }
 
-    if (permission === 'time_limited' && !durationHours && !expiresAt) {
-      setEmailError('Time-Limited Access requires an access duration.');
-      return;
-    }
-
-    const cleanPasskey = sharePasskey.trim();
-    if (cleanPasskey && cleanPasskey.length < 4) {
-      setEmailError('Share Passkey must be at least 4 characters.');
-      return;
-    }
-
     setSending(true);
-    setSendSuccess('');
+    setIssuedList([]);
     setEmailWarning('');
     setEmailError('');
 
@@ -163,27 +137,29 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
       const res = await shareApi.sendEmailShares({
         fileMongoId: selectedFile.mongoId,
         emails: recipients.map((r) => r.email),
-        permission,
+        permissions: {
+          viewOnly: isViewOnly,
+          edit: false,
+          download: allowDownload,
+          reshare: allowReshare,
+        },
         durationHours,
         expiresAt,
-        sharePasskey: cleanPasskey,
         message,
-        includeBlockchainReceipt,
+        includeBlockchainReceipt: false,
       });
 
       if (res?.shares?.length) {
         setHistory((prev) => [...res.shares, ...prev]);
       }
+      if (res?.issuedCredentials?.length) {
+        setIssuedList(res.issuedCredentials);
+      }
       if (res?.emailWarning) setEmailWarning(res.emailWarning);
-      setSendSuccess(
-        `Shared with ${recipients.length} recipient(s).${
-          cleanPasskey ? ' Share Passkey was NOT included in the email — send it privately.' : ''
-        }`
-      );
       setRecipients([]);
       setMessage('');
     } catch (err) {
-      setEmailError(err.message || 'Failed to dispatch share.');
+      setEmailError(err.message || 'Failed to share file via email.');
     } finally {
       setSending(false);
     }
@@ -195,27 +171,31 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
       header: 'File',
       render: (row) => (
         <div>
-          <p className="text-sm font-medium text-[#F3F4F6] truncate max-w-[180px]">{row.fileName}</p>
-          <p className="text-xs text-[#9CA3AF] font-mono-tabular">{row.sentAt}</p>
+          <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[180px]">{row.fileName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.sentAt}</p>
         </div>
       ),
     },
     {
       key: 'recipientEmail',
       header: 'Recipient',
+      render: (row) => <span className="text-sm text-[#F8FAFC]">{row.recipientEmail}</span>,
+    },
+    {
+      key: 'permissionLabel',
+      header: 'Permissions',
       render: (row) => (
-        <div>
-          <p className="text-sm text-[#F3F4F6]">{row.recipientEmail}</p>
-          <p className="text-xs text-[#9CA3AF]">{row.passkeyProtected ? 'Passkey Locked' : 'Account Auth'}</p>
-        </div>
+        <span className="text-xs font-medium text-[#60A5FA] whitespace-nowrap">
+          {row.permissionLabel || 'View Only'}
+        </span>
       ),
     },
     {
-      key: 'permission',
-      header: 'Permission',
+      key: 'expiresAt',
+      header: 'Expires',
       render: (row) => (
-        <span className="text-xs font-medium text-[#3B82F6]">
-          {PERMISSION_LABELS[row.permission] || row.permission}
+        <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+          {row.expiresAt || 'Until revoked'}
         </span>
       ),
     },
@@ -224,7 +204,17 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
       header: 'Status',
       align: 'right',
       render: (row) => (
-        <span className="text-xs font-medium text-[#9CA3AF] capitalize">{row.status}</span>
+        <span
+          className={`text-xs font-medium capitalize ${
+            row.status === 'active'
+              ? 'text-emerald-400'
+              : row.status === 'revoked'
+              ? 'text-[#F87171]'
+              : 'text-amber-400'
+          }`}
+        >
+          {row.status}
+        </span>
       ),
     },
   ];
@@ -232,14 +222,14 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Out-of-Band Email Invitation"
-        title="Share via Email"
-        description="Send encrypted access notifications by email while keeping the Share Passkey out-of-band for enterprise-grade security."
+        kicker="Secure File Sharing"
+        title="Share with Email"
+        description="Send time-limited file access with an auto-generated temporary password."
         actions={
           <Button
             variant="secondary"
             size="sm"
-            leftIcon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
+            icon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
             onClick={loadData}
           >
             Refresh
@@ -247,10 +237,37 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
         }
       />
 
-      {sendSuccess && (
-        <div className="p-3.5 rounded-[10px] bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2.5 text-sm text-emerald-400">
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{sendSuccess}</span>
+      {issuedList.length > 0 && (
+        <div className="p-4 rounded-[10px] bg-emerald-500/10 border border-emerald-500/30 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-medium text-emerald-400">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Email sent with unique temporary password(s)</span>
+          </div>
+          <div className="space-y-1.5">
+            {issuedList.map((item) => (
+              <div
+                key={item.shareId}
+                className="flex items-center justify-between gap-3 px-3 py-2 rounded-[8px] bg-[#0B0E14] border border-white/10 text-xs"
+              >
+                <span className="text-[#CBD5E1] truncate">{item.recipientEmail}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <code className="font-mono text-[#60A5FA]">{item.temporaryPassword}</code>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(item.shareId, item.temporaryPassword)}
+                    className="text-[#94A3B8] hover:text-[#F8FAFC]"
+                    aria-label="Copy temporary password"
+                  >
+                    {copiedId === item.shareId ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -262,7 +279,7 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
       )}
 
       {emailError && (
-        <div className="p-3.5 rounded-[10px] bg-red-500/10 border border-red-500/30 text-sm text-red-400">
+        <div className="p-3.5 rounded-[10px] bg-[#EF4444]/10 border border-[#EF4444]/30 text-sm text-[#F87171]">
           {emailError}
         </div>
       )}
@@ -271,11 +288,11 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
         <Card className="xl:col-span-5">
           <form onSubmit={handleDispatch} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">1. File to Share</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">1. Select File</label>
               <select
                 value={selectedFileId}
                 onChange={(e) => setSelectedFileId(e.target.value)}
-                className="w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] focus:outline-none focus:border-[#2563EB]"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#3B82F6]"
               >
                 {files.length === 0 ? (
                   <option value="">No uploaded files</option>
@@ -290,7 +307,7 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">2. Recipient Email(s)</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">2. Recipient Email(s)</label>
               <div className="flex gap-2">
                 <input
                   type="email"
@@ -302,10 +319,10 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
                       handleAddEmail();
                     }
                   }}
-                  placeholder="teammate@gmail.com"
-                  className="flex-1 h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
+                  placeholder="receiver@gmail.com"
+                  className="flex-1 h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
                 />
-                <Button type="button" variant="secondary" leftIcon={<Plus className="w-4 h-4" />} onClick={handleAddEmail}>
+                <Button type="button" variant="secondary" icon={<Plus className="w-4 h-4" />} onClick={handleAddEmail}>
                   Add
                 </Button>
               </div>
@@ -314,18 +331,18 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
                   {recipients.map((rec) => (
                     <div
                       key={rec.id}
-                      className="flex items-center justify-between px-3 py-2 rounded-[8px] bg-[#0E1117] border border-white/[0.08]"
+                      className="flex items-center justify-between px-3 py-2 rounded-[8px] bg-[#0B0E14] border border-white/10"
                     >
                       <div className="min-w-0">
-                        <p className="text-xs font-medium text-[#F3F4F6] truncate">{rec.email}</p>
-                        <p className="text-[11px] text-[#9CA3AF]">
-                          {rec.registered ? 'Verified CryptoVault user' : 'Pending registration'}
+                        <p className="text-xs font-medium text-[#F8FAFC] truncate">{rec.email}</p>
+                        <p className="text-[11px] text-[#94A3B8]">
+                          {rec.registered ? 'Registered user' : 'Email invite'}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => setRecipients((prev) => prev.filter((item) => item.id !== rec.id))}
-                        className="p-1 text-[#9CA3AF] hover:text-red-400"
+                        className="p-1 text-[#94A3B8] hover:text-[#F87171]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -336,43 +353,65 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">3. Permission</label>
-              <div className="grid grid-cols-1 gap-2">
-                {Object.keys(PERMISSION_LABELS).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setPermission(key)}
-                    className={[
-                      'w-full text-left px-3 py-2.5 rounded-[8px] border text-xs font-medium transition-colors',
-                      permission === key
-                        ? 'bg-[#0E1117] border-[#2563EB] text-[#F3F4F6]'
-                        : 'bg-[#0E1117]/60 border-white/[0.08] text-[#9CA3AF]',
-                    ].join(' ')}
-                  >
-                    {PERMISSION_LABELS[key]}
-                  </button>
-                ))}
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">3. Permissions</label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={handleSelectViewOnly}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    isViewOnly
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  View Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowDownload((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    allowDownload
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowReshare((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    allowReshare
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  Reshare
+                </button>
               </div>
+              <p className="mt-1.5 text-[11px] text-[#94A3B8]">
+                {isViewOnly
+                  ? 'Receiver can only view the file inside CryptoVault.'
+                  : `Receiver can View${allowDownload ? ', Download' : ''}${allowReshare ? ', Reshare' : ''}.`}
+              </p>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#3B82F6]" />
-                <span>4. Access Duration</span>
+                <span>4. Expiry Duration</span>
               </label>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {DURATION_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => setDurationPreset(preset.id)}
-                    className={[
-                      'px-2.5 py-1.5 rounded-[8px] border text-xs font-medium transition-colors',
+                    className={`px-2.5 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
                       durationPreset === preset.id
                         ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                        : 'bg-[#0E1117] border-white/[0.08] text-[#9CA3AF]',
-                    ].join(' ')}
+                        : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
                   >
                     {preset.label}
                   </button>
@@ -383,72 +422,25 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
                   type="datetime-local"
                   value={customExpiry}
                   onChange={(e) => setCustomExpiry(e.target.value)}
-                  className="mt-2 w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6]"
+                  className="mt-2 w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC]"
                 />
               )}
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-medium text-[#9CA3AF] flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-[#3B82F6]" />
-                  <span>5. Separate Share Passkey (Out-of-Band)</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSharePasskey(generatePasskey());
-                    setShowPasskey(true);
-                  }}
-                  className="text-xs font-medium text-[#3B82F6] hover:underline inline-flex items-center gap-1"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  Generate
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  type={showPasskey ? 'text' : 'password'}
-                  value={sharePasskey}
-                  onChange={(e) => setSharePasskey(e.target.value)}
-                  placeholder="Optional passkey required to open file"
-                  autoComplete="new-password"
-                  className="w-full h-10 pl-3 pr-20 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
-                />
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                  {sharePasskey && (
-                    <button type="button" onClick={handleCopyPasskey} className="p-1.5 text-[#9CA3AF] hover:text-[#F3F4F6]">
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button type="button" onClick={() => setShowPasskey((v) => !v)} className="p-1.5 text-[#9CA3AF] hover:text-[#F3F4F6]">
-                    {showPasskey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-              {copiedPasskey && <p className="text-[11px] text-emerald-400 mt-1">Passkey copied to clipboard.</p>}
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">Email Message (Optional)</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">Note (Optional)</label>
               <textarea
                 rows={2}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Add instructions (never put the passkey in the email message)..."
-                className="w-full p-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
+                placeholder="Optional note for recipient..."
+                className="w-full p-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#9CA3AF] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeBlockchainReceipt}
-                onChange={(e) => setIncludeBlockchainReceipt(e.target.checked)}
-                className="rounded border-white/20"
-              />
-              <span>Include SHA-256 integrity anchor in notification email</span>
-            </label>
+            <p className="text-[11px] text-[#94A3B8]">
+              A unique temporary access password will be generated and emailed automatically to each recipient.
+            </p>
 
             <Button
               type="submit"
@@ -456,36 +448,31 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
               className="w-full"
               loading={sending}
               disabled={!selectedFile || recipients.length === 0}
-              leftIcon={<Send className="w-4 h-4" />}
+              icon={<Send className="w-4 h-4" />}
             >
-              Send Encrypted Invite
+              Send File via Email
             </Button>
           </form>
         </Card>
 
-        <Card className="xl:col-span-7">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-[#F3F4F6]">Email Dispatches</h2>
-              <p className="text-xs text-[#9CA3AF] mt-0.5">Recent shares sent via email invitation.</p>
-            </div>
-            {onNavigate && (
+        <Card
+          className="xl:col-span-7"
+          title="Sent Email Shares"
+          headerAction={
+            onNavigate && (
               <Button variant="ghost" size="sm" onClick={() => onNavigate('shared-by-me')}>
                 Manage All
               </Button>
-            )}
-          </div>
-
+            )
+          }
+        >
           <Table
             columns={columns}
             data={history}
-            emptyState={
-              <div className="text-center py-10 space-y-2">
-                <Mail className="w-7 h-7 text-[#3B82F6] mx-auto" />
-                <p className="text-sm font-medium text-[#F3F4F6]">No email shares dispatched yet</p>
-                <p className="text-xs text-[#9CA3AF]">Add recipient emails on the left to send an encrypted invitation.</p>
-              </div>
-            }
+            rowKey={(row) => row.id}
+            loading={loading}
+            emptyTitle="No email shares sent yet"
+            emptyDescription="Add a recipient email on the left to share a file."
           />
         </Card>
       </div>

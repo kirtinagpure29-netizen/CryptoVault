@@ -1,31 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  UserX,
-  ShieldCheck,
-  ShieldAlert,
-  Lock,
-  Search,
   AlertTriangle,
   CheckCircle2,
   Eye,
   FileKey2,
+  Lock,
+  Search,
+  ShieldCheck,
+  UserX,
 } from 'lucide-react';
 import {
   Button,
   Card,
   Input,
-  LoadingState,
   Modal,
   PageHeader,
   Table,
 } from '../../components/ui';
 import { shareApi } from '../../services/api.js';
-
-const PERMISSION_LABELS = {
-  download_decrypt: 'Download & Decrypt',
-  view_verify: 'Verify & Read-Only',
-  time_limited: 'Time-Limited Access',
-};
 
 export const RevokeAccessPage = ({ isRefreshing = false }) => {
   const [grants, setGrants] = useState([]);
@@ -69,9 +61,9 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       if (statusFilter !== 'all' && g.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        g.fileName.toLowerCase().includes(q) ||
-        g.recipientName.toLowerCase().includes(q) ||
-        g.recipientEmail.toLowerCase().includes(q)
+        (g.fileName || '').toLowerCase().includes(q) ||
+        (g.recipientName || '').toLowerCase().includes(q) ||
+        (g.recipientEmail || '').toLowerCase().includes(q)
       );
     });
   }, [grants, searchQuery, statusFilter]);
@@ -92,7 +84,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
     if (confirmTargets.length === 0 || !ackChecked) return;
     setIsRevoking(true);
     try {
-      const cleanReason = reason.trim() || 'Revoked manually from Member 3 ACL console';
+      const cleanReason = reason.trim() || 'Revoked manually by owner';
       const ids = confirmTargets.map((item) => item.id);
       if (ids.length === 1) {
         await shareApi.revokeShare(ids[0], cleanReason);
@@ -103,9 +95,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       await loadGrants();
       const targetIdSet = new Set(ids);
       setSelectedIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
-      setBannerMessage(
-        `Revoked ${confirmTargets.length} key-wrapped grant(s). Wrapped AES keys invalidated and future retrieval blocked.`
-      );
+      setBannerMessage(`Revoked access for ${confirmTargets.length} share(s).`);
       setConfirmTargets([]);
       setReason('');
       setAckChecked(false);
@@ -124,81 +114,71 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         return (
           <input
             type="checkbox"
-            aria-label={`Select ${row.fileName} for ${row.recipientName}`}
+            aria-label={`Select ${row.fileName}`}
             disabled={disabled}
             checked={checked}
             onClick={(e) => e.stopPropagation()}
             onChange={() => toggleSelection(row.id)}
-            className="w-4 h-4 rounded accent-[#3B82F6] cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+            className="w-4 h-4 rounded accent-[#3B82F6] cursor-pointer disabled:opacity-35"
           />
         );
       },
     },
     {
-      key: 'file',
-      header: 'Encrypted File',
+      key: 'fileName',
+      header: 'File',
       render: (row) => (
-        <div className="min-w-[185px]">
-          <p className="font-medium text-[#F3F4F6] truncate max-w-[220px]">{row.fileName}</p>
-          <p className="text-xs text-[#9CA3AF] font-mono-tabular">
-            {row.extension} · Drive {row.driveFileId}
-          </p>
+        <div className="min-w-[180px]">
+          <p className="font-medium text-[#F8FAFC] truncate max-w-[220px]">{row.fileName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.sizeLabel}</p>
         </div>
       ),
     },
     {
-      key: 'recipient',
+      key: 'recipientEmail',
       header: 'Recipient',
       render: (row) => (
         <div className="min-w-[175px]">
-          <p className="text-sm text-[#F3F4F6]">{row.recipientName}</p>
-          <p className="text-xs text-[#9CA3AF]">{row.recipientEmail}</p>
+          <p className="text-sm text-[#F8FAFC]">{row.recipientName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.recipientEmail}</p>
         </div>
       ),
     },
     {
-      key: 'policy',
-      header: 'Policy & Retrievals',
+      key: 'permissionLabel',
+      header: 'Permissions',
       render: (row) => (
-        <div className="whitespace-nowrap">
-          <p className="text-xs font-medium text-[#F3F4F6]">
-            {PERMISSION_LABELS[row.permission] || row.permission}
-          </p>
-          <p className="text-xs text-[#9CA3AF] tabular-nums">
-            {row.downloadsCount} retrieval(s) · Shared {row.sharedAt}
-          </p>
-        </div>
+        <span className="text-xs font-medium text-[#60A5FA] whitespace-nowrap">
+          {row.permissionLabel || 'View Only'}
+        </span>
       ),
     },
     {
       key: 'status',
-      header: 'ACL Status',
+      header: 'Status',
       render: (row) =>
         row.status === 'active' ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] whitespace-nowrap">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
-            <span>Active Grant</span>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 whitespace-nowrap">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Active</span>
           </span>
         ) : (
-          <div className="space-y-0.5 whitespace-nowrap">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F87171]">
-              <UserX className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
-              <span>{row.status === 'expired' ? 'Expired' : 'Revoked'}</span>
-            </span>
-            {row.revokedAt && <p className="text-xs text-[#9CA3AF] tabular-nums">{row.revokedAt}</p>}
-          </div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F87171] whitespace-nowrap">
+            <UserX className="w-3.5 h-3.5 shrink-0" />
+            <span>{row.status === 'expired' ? 'Expired' : 'Revoked'}</span>
+          </span>
         ),
     },
     {
       key: 'actions',
-      header: 'Revocation',
+      header: 'Action',
       align: 'right',
       render: (row) =>
         row.status === 'active' ? (
           <Button
             variant="danger"
             size="sm"
-            leftIcon={<UserX className="w-3.5 h-3.5" />}
+            icon={<UserX className="w-3.5 h-3.5" />}
             onClick={(e) => {
               e.stopPropagation();
               openConfirmModal([row]);
@@ -210,43 +190,30 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
           <Button
             variant="secondary"
             size="sm"
-            leftIcon={<Eye className="w-3.5 h-3.5 text-[#9CA3AF]" />}
+            icon={<Eye className="w-3.5 h-3.5 text-[#94A3B8]" />}
             onClick={(e) => {
               e.stopPropagation();
               setInspectGrant(row);
             }}
           >
-            Audit
+            Details
           </Button>
         ),
     },
   ];
 
-  if (isRefreshing || loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          section="Member 3 · Secure File Sharing"
-          title="Revoke Access"
-          description="Loading active AES key-wrapped shares and revocation controls..."
-        />
-        <LoadingState rows={5} />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
-        section="Member 3 · Secure File Sharing"
+        kicker="Secure File Sharing"
         title="Revoke Access"
-        description="Invalidate wrapped AES-256-GCM key grants and block future Google Drive ciphertext retrieval for selected recipients with explicit confirmation."
+        description="Immediately block recipient access to any shared file."
         actions={
           selectedIds.length > 0 ? (
             <Button
               variant="danger"
               size="md"
-              leftIcon={<UserX className="w-4 h-4" />}
+              icon={<UserX className="w-4 h-4" />}
               onClick={() => {
                 const targets = grants.filter(
                   (g) => selectedIds.includes(g.id) && g.status === 'active'
@@ -261,55 +228,40 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       />
 
       {bannerMessage && (
-        <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.10] flex items-center gap-2.5 text-sm text-[#F3F4F6]">
-          <CheckCircle2 className="w-4 h-4 text-[#3B82F6] shrink-0" />
+        <div className="p-3.5 rounded-[10px] bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2.5 text-sm text-emerald-400">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{bannerMessage}</span>
         </div>
       )}
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card className="flex flex-col justify-between gap-3">
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Active Grants</span>
-            <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
+            <span className="text-xs text-[#94A3B8]">Active Shares</span>
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.active} Active</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Eligible for immediate revocation</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{metrics.active}</p>
         </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Revoked Grants</span>
+            <span className="text-xs text-[#94A3B8]">Revoked</span>
             <UserX className="w-4 h-4 text-[#F87171]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.revoked} Revoked</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Wrapped keys invalidated</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{metrics.revoked}</p>
         </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Protected Files</span>
+            <span className="text-xs text-[#94A3B8]">Files Shared</span>
             <FileKey2 className="w-4 h-4 text-[#3B82F6]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.uniqueFiles} Files</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Under Member 3 ACL control</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{metrics.uniqueFiles}</p>
         </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Selected for Bulk Revoke</span>
-            <Lock className="w-4 h-4 text-[#EF4444]" />
+            <span className="text-xs text-[#94A3B8]">Selected</span>
+            <Lock className="w-4 h-4 text-[#3B82F6]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{metrics.selected} Selected</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Use checkboxes for multi-revoke</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{metrics.selected}</p>
         </Card>
       </section>
 
@@ -317,41 +269,33 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div className="w-full md:max-w-sm">
             <Input
-              aria-label="Search grants to revoke"
-              placeholder="Search filename, recipient or email..."
+              aria-label="Search shares to revoke"
+              placeholder="Search filename or recipient..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               leftIcon={<Search className="w-4 h-4" />}
             />
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter grants by revocation state"
-            className="flex items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08] self-start md:self-auto"
-          >
+          <div className="flex items-center gap-1 p-1 rounded-[8px] bg-[#0B0E14] border border-white/10 self-start md:self-auto">
             {[
-              { id: 'all', label: 'All Grants' },
-              { id: 'active', label: 'Active Only' },
-              { id: 'revoked', label: 'Revoked Only' },
-            ].map((tab) => {
-              const active = statusFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={[
-                    'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
-                  ].join(' ')}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              { id: 'all', label: 'All' },
+              { id: 'active', label: 'Active' },
+              { id: 'revoked', label: 'Revoked' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                  statusFilter === tab.id
+                    ? 'bg-[#2563EB] text-white'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
       </Card>
@@ -360,6 +304,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         columns={columns}
         data={filteredGrants}
         rowKey={(row) => row.id}
+        loading={isRefreshing || loading}
         onRowClick={(row) => {
           if (row.status === 'active') {
             openConfirmModal([row]);
@@ -367,33 +312,8 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
             setInspectGrant(row);
           }
         }}
-        emptyState={
-          <Card className="text-center py-12 space-y-3">
-            <ShieldAlert className="w-8 h-8 text-[#3B82F6] mx-auto" />
-            <h2 className="text-base font-semibold text-[#F3F4F6]">
-              {grants.length === 0 ? 'No shared grants to manage yet' : 'No matching grants found'}
-            </h2>
-            <p className="text-sm text-[#9CA3AF]">
-              {grants.length === 0
-                ? 'Once you share a file, active recipient grants will appear here for revocation.'
-                : 'Clear your search filter or switch back to All Grants.'}
-            </p>
-            {grants.length > 0 && (
-              <div className="pt-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('all');
-                  }}
-                >
-                  Reset Filters
-                </Button>
-              </div>
-            )}
-          </Card>
-        }
+        emptyTitle="No shares found"
+        emptyDescription="Shared files will appear here so you can revoke access anytime."
       />
 
       <Modal
@@ -402,9 +322,9 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
         title={
           confirmTargets.length === 1
             ? 'Confirm Revoke Access'
-            : `Confirm Bulk Revocation (${confirmTargets.length} Grants)`
+            : `Revoke ${confirmTargets.length} Shares`
         }
-        subtitle="Immediate wrapped AES key invalidation & Google Drive access block"
+        subtitle="Recipient will immediately lose access to this file."
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmTargets([])}>
@@ -414,60 +334,50 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
               variant="danger"
               loading={isRevoking}
               disabled={!ackChecked}
-              leftIcon={<UserX className="w-4 h-4" />}
+              icon={<UserX className="w-4 h-4" />}
               onClick={handleConfirmRevoke}
             >
-              Confirm Revoke Access
+              Confirm Revoke
             </Button>
           </>
         }
       >
         <div className="space-y-4 text-sm">
-          <div className="p-3.5 rounded-[12px] bg-[#131720] border border-[rgba(248,113,113,0.35)] flex items-start gap-2.5">
+          <div className="p-3.5 rounded-[10px] bg-[#EF4444]/10 border border-[#EF4444]/30 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-[#F3F4F6]">Cryptographic Revocation Scope</p>
-              <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                This action invalidates the recipient&apos;s RSA-OAEP wrapped AES-256-GCM key and blocks all future retrieval. Files already decrypted and saved locally prior to revocation cannot be remotely erased.
-              </p>
-            </div>
+            <p className="text-xs text-[#CBD5E1] leading-relaxed">
+              The temporary access password will be invalidated and the recipient will no longer be able to view or download the file.
+            </p>
           </div>
 
-          <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[160px] overflow-y-auto">
             {confirmTargets.map((target) => (
               <div
                 key={target.id}
-                className="p-3 rounded-[10px] bg-[#131720] border border-white/[0.08] flex items-center justify-between gap-3"
+                className="p-3 rounded-[8px] bg-[#0B0E14] border border-white/10"
               >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[#F3F4F6] truncate">{target.fileName}</p>
-                  <p className="text-xs text-[#9CA3AF] truncate">
-                    {target.recipientName} · {target.recipientEmail}
-                  </p>
-                </div>
-                <span className="text-xs font-mono-tabular text-[#3B82F6] shrink-0">
-                  {target.wrappedAesKeyPreview}
-                </span>
+                <p className="text-xs font-semibold text-[#F8FAFC] truncate">{target.fileName}</p>
+                <p className="text-xs text-[#94A3B8] truncate">{target.recipientEmail}</p>
               </div>
             ))}
           </div>
 
           <Input
-            label="Revocation Reason (Optional for Audit Log)"
-            placeholder="e.g., Audit period ended, key rotation, policy update..."
+            label="Reason (Optional)"
+            placeholder="e.g., Access no longer needed"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
 
-          <label className="flex items-start gap-2.5 p-3 rounded-[10px] bg-[#131720] border border-white/[0.08] cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[#0B0E14] border border-white/10 cursor-pointer">
             <input
               type="checkbox"
               checked={ackChecked}
               onChange={(e) => setAckChecked(e.target.checked)}
               className="mt-0.5 w-4 h-4 rounded accent-[#3B82F6] shrink-0"
             />
-            <span className="text-xs text-[#F3F4F6] leading-relaxed">
-              I confirm that these wrapped AES key grants should be invalidated immediately and logged in Access History.
+            <span className="text-xs text-[#F8FAFC]">
+              I confirm revoking access immediately.
             </span>
           </label>
         </div>
@@ -476,7 +386,7 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       <Modal
         isOpen={Boolean(inspectGrant)}
         onClose={() => setInspectGrant(null)}
-        title={inspectGrant?.fileName ?? 'Revoked Grant Audit'}
+        title={inspectGrant?.fileName ?? 'Revoked Share'}
         subtitle={inspectGrant ? `Revoked on ${inspectGrant.revokedAt ?? 'N/A'}` : undefined}
         footer={
           <Button variant="secondary" onClick={() => setInspectGrant(null)}>
@@ -486,21 +396,15 @@ export const RevokeAccessPage = ({ isRefreshing = false }) => {
       >
         {inspectGrant && (
           <div className="space-y-3 text-sm">
-            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
-              <p className="text-xs text-[#9CA3AF]">Recipient</p>
-              <p className="mt-1 font-medium text-[#F3F4F6]">{inspectGrant.recipientName}</p>
-              <p className="text-xs text-[#9CA3AF]">{inspectGrant.recipientEmail}</p>
+            <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10">
+              <p className="text-xs text-[#94A3B8]">Recipient</p>
+              <p className="mt-1 font-medium text-[#F8FAFC]">{inspectGrant.recipientName}</p>
+              <p className="text-xs text-[#94A3B8]">{inspectGrant.recipientEmail}</p>
             </div>
-            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-[rgba(248,113,113,0.30)]">
-              <p className="text-xs text-[#9CA3AF]">Revocation Audit Reason</p>
-              <p className="mt-1 text-xs text-[#F3F4F6]">
-                {inspectGrant.revocationReason ?? 'Revoked by file owner via ACL'}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08]">
-              <p className="text-xs text-[#9CA3AF]">Invalidated Wrapped Key Reference</p>
-              <p className="mt-1 text-xs font-mono-tabular text-[#3B82F6]">
-                {inspectGrant.wrappedAesKeyPreview}
+            <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-[#EF4444]/30">
+              <p className="text-xs text-[#94A3B8]">Reason</p>
+              <p className="mt-1 text-xs text-[#F8FAFC]">
+                {inspectGrant.revocationReason || 'Revoked by owner'}
               </p>
             </div>
           </div>

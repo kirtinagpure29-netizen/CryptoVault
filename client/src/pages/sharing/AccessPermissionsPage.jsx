@@ -1,42 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  Clock,
+  Download,
+  Search,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
-  Clock,
-  Lock,
-  Search,
-  CheckCircle2,
-  Download,
-  Eye,
 } from 'lucide-react';
 import {
   Button,
   Card,
   Input,
-  LoadingState,
   Modal,
   PageHeader,
   Table,
 } from '../../components/ui';
 import { shareApi } from '../../services/api.js';
 
-const PERMISSION_META = {
-  download_decrypt: {
-    label: 'Download & Decrypt',
-    description: 'Recipient can unwrap AES key, verify SHA-256, and download.',
-    colorClass: 'text-[#3B82F6]',
-  },
-  view_verify: {
-    label: 'Verify & Read-Only',
-    description: 'Recipient can verify hash and preview inside vault without download.',
-    colorClass: 'text-[#3B82F6]',
-  },
-  time_limited: {
-    label: 'Time-Limited Access',
-    description: 'Access automatically locks after the configured expiry date.',
-    colorClass: 'text-[#EF4444]',
-  },
-};
+const DURATION_PRESETS = [
+  { id: '2h', label: '2 Hours', hours: 2 },
+  { id: '1d', label: '1 Day', hours: 24 },
+  { id: '2d', label: '2 Days', hours: 48 },
+  { id: 'custom', label: 'Custom', hours: 'custom' },
+  { id: 'keep', label: 'Keep Current', hours: null },
+];
 
 export function AccessPermissionsPage({ isRefreshing = false }) {
   const [rules, setRules] = useState([]);
@@ -45,12 +33,10 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
   const [filterType, setFilterType] = useState('all');
 
   const [editingRule, setEditingRule] = useState(null);
-  const [draftPermission, setDraftPermission] = useState('download_decrypt');
-  const [draftExpiry, setDraftExpiry] = useState(
-    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-  );
-  const [draftMaxDownloads, setDraftMaxDownloads] = useState('unlimited');
-  const [draftRequireChain, setDraftRequireChain] = useState(true);
+  const [draftDownload, setDraftDownload] = useState(false);
+  const [draftReshare, setDraftReshare] = useState(false);
+  const [draftDuration, setDraftDuration] = useState('keep');
+  const [draftCustomExpiry, setDraftCustomExpiry] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState(null);
 
@@ -72,16 +58,18 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
 
   const stats = useMemo(() => {
     const total = rules.length;
-    const downloadAllowed = rules.filter((r) => r.permission === 'download_decrypt').length;
-    const timeLimited = rules.filter((r) => r.permission === 'time_limited').length;
-    const chainEnforced = rules.filter((r) => r.requireChainVerification).length;
-    return { total, downloadAllowed, timeLimited, chainEnforced };
+    const viewOnly = rules.filter((r) => !r.permissions?.download && !r.permissions?.reshare).length;
+    const downloadAllowed = rules.filter((r) => r.permissions?.download).length;
+    const reshareAllowed = rules.filter((r) => r.permissions?.reshare).length;
+    return { total, viewOnly, downloadAllowed, reshareAllowed };
   }, [rules]);
 
   const filteredRules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return rules.filter((r) => {
-      if (filterType !== 'all' && r.permission !== filterType) return false;
+      if (filterType === 'view_only' && (r.permissions?.download || r.permissions?.reshare)) return false;
+      if (filterType === 'download' && !r.permissions?.download) return false;
+      if (filterType === 'reshare' && !r.permissions?.reshare) return false;
       if (!q) return true;
       return (
         r.fileName.toLowerCase().includes(q) ||
@@ -93,29 +81,37 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
 
   const openEditModal = (rule) => {
     setEditingRule(rule);
-    setDraftPermission(rule.permission);
-    setDraftExpiry(rule.expiresAt ?? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
-    setDraftMaxDownloads(rule.maxDownloads === null ? 'unlimited' : String(rule.maxDownloads));
-    setDraftRequireChain(Boolean(rule.requireChainVerification));
+    setDraftDownload(Boolean(rule.permissions?.download));
+    setDraftReshare(Boolean(rule.permissions?.reshare));
+    setDraftDuration('keep');
+    setDraftCustomExpiry('');
   };
 
   const handleSaveRule = async (e) => {
     e.preventDefault();
     if (!editingRule) return;
 
+    const chosen = DURATION_PRESETS.find((d) => d.id === draftDuration);
+    const body = {
+      permissions: {
+        viewOnly: !draftDownload && !draftReshare,
+        edit: false,
+        download: draftDownload,
+        reshare: draftReshare,
+      },
+    };
+    if (chosen?.hours === 'custom' && draftCustomExpiry) {
+      body.expiresAt = new Date(draftCustomExpiry).toISOString();
+    } else if (chosen?.hours) {
+      body.durationHours = chosen.hours;
+    }
+
     setIsSaving(true);
     try {
-      const parsedMax = draftMaxDownloads === 'unlimited' ? null : Number(draftMaxDownloads);
-      const res = await shareApi.updatePermissions(editingRule.id, {
-        permission: draftPermission,
-        expiresAt: draftPermission === 'time_limited' ? draftExpiry : null,
-        maxDownloads: parsedMax,
-        requireChainVerification: draftRequireChain,
-      });
-
+      const res = await shareApi.updatePermissions(editingRule.id, body);
       if (res?.share) {
         setRules((prev) => prev.map((r) => (r.id === res.share.id ? res.share : r)));
-        setSavedMessage(`Updated policy for ${editingRule.recipientName}`);
+        setSavedMessage(`Updated permissions for ${editingRule.recipientEmail}`);
         window.setTimeout(() => setSavedMessage(null), 2600);
       }
       setEditingRule(null);
@@ -126,98 +122,72 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
 
   const columns = [
     {
-      key: 'file',
-      header: 'Encrypted File',
-      render: (row) => (
-        <div className="min-w-[190px]">
-          <p className="font-medium text-[#F3F4F6] truncate max-w-[230px]">{row.fileName}</p>
-          <p className="text-xs text-[#9CA3AF] font-mono-tabular">Drive {row.driveFileId}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'recipient',
-      header: 'Authorized Recipient',
+      key: 'fileName',
+      header: 'File',
       render: (row) => (
         <div className="min-w-[180px]">
-          <p className="text-sm text-[#F3F4F6]">{row.recipientName}</p>
-          <p className="text-xs text-[#9CA3AF]">{row.recipientEmail}</p>
+          <p className="font-medium text-[#F8FAFC] truncate max-w-[220px]">{row.fileName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.sizeLabel}</p>
         </div>
       ),
     },
     {
-      key: 'permission',
-      header: 'Access Level',
-      render: (row) => {
-        const meta = PERMISSION_META[row.permission] || PERMISSION_META.download_decrypt;
-        return (
-          <div className="whitespace-nowrap">
-            <span className={`text-xs font-medium ${meta.colorClass}`}>{meta.label}</span>
-            <p className="text-xs text-[#9CA3AF] tabular-nums">
-              {row.expiresAt ? `Expires ${row.expiresAt}` : 'No expiry'}
-            </p>
-          </div>
-        );
-      },
+      key: 'recipientEmail',
+      header: 'Recipient',
+      render: (row) => (
+        <div className="min-w-[180px]">
+          <p className="text-sm text-[#F8FAFC]">{row.recipientName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.recipientEmail}</p>
+        </div>
+      ),
     },
     {
-      key: 'limits',
-      header: 'Quota & Chain Rule',
+      key: 'permissionLabel',
+      header: 'Permissions',
       render: (row) => (
-        <div className="whitespace-nowrap">
-          <p className="text-xs text-[#F3F4F6] tabular-nums">
-            {row.maxDownloads === null
-              ? `${row.downloadsUsed} / Unlimited`
-              : `${row.downloadsUsed} / ${row.maxDownloads} downloads`}
-          </p>
-          <p className="text-xs text-[#9CA3AF]">
-            {row.requireChainVerification ? 'SHA-256 Chain Check Required' : 'Standard Decrypt'}
-          </p>
-        </div>
+        <span className="text-xs font-medium text-[#60A5FA] whitespace-nowrap">
+          {row.permissionLabel || 'View Only'}
+        </span>
+      ),
+    },
+    {
+      key: 'expiresAt',
+      header: 'Expiry',
+      render: (row) => (
+        <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+          {row.expiresAt || 'Until revoked'}
+        </span>
       ),
     },
     {
       key: 'action',
-      header: 'Policy',
+      header: 'Action',
       align: 'right',
       render: (row) => (
         <Button
           variant="secondary"
           size="sm"
-          leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-[#3B82F6]" />}
+          icon={<SlidersHorizontal className="w-3.5 h-3.5 text-[#3B82F6]" />}
           onClick={(e) => {
             e.stopPropagation();
             openEditModal(row);
           }}
         >
-          Edit Rule
+          Edit
         </Button>
       ),
     },
   ];
 
-  if (isRefreshing || loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader
-          section="Member 3 · Secure File Sharing"
-          title="Access Permissions"
-          description="Loading recipient key-wrap policies and download quotas..."
-        />
-        <LoadingState rows={5} />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
       <PageHeader
-        section="Member 3 · Secure File Sharing"
+        kicker="Secure File Sharing"
         title="Access Permissions"
-        description="Manage decryption rights, download limits, expiration schedules, and mandatory blockchain SHA-256 verification for every shared file."
+        description="Manage View Only, Download, Reshare permissions and expiry timers."
         actions={
           savedMessage ? (
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{savedMessage}</span>
             </span>
@@ -225,51 +195,34 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         }
       />
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Card className="flex flex-col justify-between gap-3">
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Active Share Rules</span>
+            <span className="text-xs text-[#94A3B8]">Total Rules</span>
             <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.total} Rules</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Per-recipient wrapped AES keys</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{stats.total}</p>
         </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Download &amp; Decrypt</span>
+            <span className="text-xs text-[#94A3B8]">View Only</span>
+            <Clock className="w-4 h-4 text-[#3B82F6]" />
+          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{stats.viewOnly}</p>
+        </Card>
+        <Card>
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-[#94A3B8]">Download Allowed</span>
             <Download className="w-4 h-4 text-[#3B82F6]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.downloadAllowed} Grants</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Full local decryption permitted</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{stats.downloadAllowed}</p>
         </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
+        <Card>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Time-Limited Policies</span>
-            <Clock className="w-4 h-4 text-[#EF4444]" />
+            <span className="text-xs text-[#94A3B8]">Reshare Allowed</span>
+            <Share2 className="w-4 h-4 text-[#3B82F6]" />
           </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">{stats.timeLimited} Grants</p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Auto-expiring access windows</p>
-          </div>
-        </Card>
-
-        <Card className="flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#9CA3AF]">Chain Verification Enforced</span>
-            <Lock className="w-4 h-4 text-[#3B82F6]" />
-          </div>
-          <div>
-            <p className="text-2xl font-bold text-[#F3F4F6] tabular-nums">
-              {stats.chainEnforced} / {stats.total}
-            </p>
-            <p className="mt-1 text-xs text-[#9CA3AF]">Requires Solidity SHA-256 match</p>
-          </div>
+          <p className="mt-2 text-2xl font-bold text-[#F8FAFC] tabular-nums">{stats.reshareAllowed}</p>
         </Card>
       </section>
 
@@ -278,41 +231,33 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
           <div className="w-full lg:max-w-sm">
             <Input
               aria-label="Search permissions"
-              placeholder="Search file, recipient name or email..."
+              placeholder="Search file or recipient..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               leftIcon={<Search className="w-4 h-4" />}
             />
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter permission levels"
-            className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#131720] border border-white/[0.08]"
-          >
+          <div className="flex flex-wrap items-center gap-1 p-1 rounded-[8px] bg-[#0B0E14] border border-white/10">
             {[
-              { id: 'all', label: 'All Rules' },
-              { id: 'download_decrypt', label: 'Download & Decrypt' },
-              { id: 'view_verify', label: 'Verify Only' },
-              { id: 'time_limited', label: 'Time-Limited' },
-            ].map((tab) => {
-              const active = filterType === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilterType(tab.id)}
-                  className={[
-                    'px-3 py-1.5 text-xs font-medium rounded-[8px] transition-colors whitespace-nowrap shrink-0',
-                    active ? 'cv-primary-gradient text-[#F3F4F6]' : 'text-[#9CA3AF] hover:text-[#F3F4F6]',
-                  ].join(' ')}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+              { id: 'all', label: 'All' },
+              { id: 'view_only', label: 'View Only' },
+              { id: 'download', label: 'Download' },
+              { id: 'reshare', label: 'Reshare' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterType(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
+                  filterType === tab.id
+                    ? 'bg-[#2563EB] text-white'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
       </Card>
@@ -321,141 +266,99 @@ export function AccessPermissionsPage({ isRefreshing = false }) {
         columns={columns}
         data={filteredRules}
         rowKey={(row) => row.id}
+        loading={isRefreshing || loading}
         onRowClick={openEditModal}
-        selectedRowId={editingRule?.id ?? null}
-        emptyState={
-          <Card className="text-center py-12 space-y-3">
-            <Eye className="w-8 h-8 text-[#3B82F6] mx-auto" />
-            <h2 className="text-base font-semibold text-[#F3F4F6]">
-              {rules.length === 0 ? 'No active share rules yet' : 'No matching permission rules'}
-            </h2>
-            <p className="text-sm text-[#9CA3AF]">
-              {rules.length === 0
-                ? 'Share a file first to configure recipient permissions and download quotas.'
-                : 'Clear your search or switch filter tabs to view all active access policies.'}
-            </p>
-            {rules.length > 0 && (
-              <div className="pt-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setFilterType('all');
-                  }}
-                >
-                  Reset Filters
-                </Button>
-              </div>
-            )}
-          </Card>
-        }
+        emptyTitle="No active share rules"
+        emptyDescription="Share a file first to configure permissions."
       />
 
       <Modal
         isOpen={Boolean(editingRule)}
         onClose={() => setEditingRule(null)}
-        title="Edit Access Permissions"
-        subtitle={editingRule ? `${editingRule.fileName} · ${editingRule.recipientName}` : undefined}
+        title="Edit Permissions"
+        subtitle={editingRule ? `${editingRule.fileName} · ${editingRule.recipientEmail}` : undefined}
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditingRule(null)}>
               Cancel
             </Button>
             <Button type="submit" form="edit-permission-form" variant="primary" loading={isSaving}>
-              Save Policy
+              Save Changes
             </Button>
           </>
         }
       >
         {editingRule && (
-          <form id="edit-permission-form" onSubmit={handleSaveRule} className="space-y-5">
-            <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#9CA3AF]">Permission Level</label>
-              <div className="space-y-2">
-                {Object.keys(PERMISSION_META).map((key) => {
-                  const active = draftPermission === key;
-                  const meta = PERMISSION_META[key];
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setDraftPermission(key)}
-                      className={[
-                        'w-full text-left p-3 rounded-[10px] border transition-colors',
-                        active
-                          ? 'bg-[#131720] border-[#3B82F6]/70'
-                          : 'bg-[#131720]/45 border-white/[0.08] hover:border-white/[0.08]',
-                      ].join(' ')}
-                    >
-                      <p className="text-sm font-medium text-[#F3F4F6]">{meta.label}</p>
-                      <p className="mt-0.5 text-xs text-[#9CA3AF]">{meta.description}</p>
-                    </button>
-                  );
-                })}
+          <form id="edit-permission-form" onSubmit={handleSaveRule} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-2">Permissions</label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftDownload(false);
+                    setDraftReshare(false);
+                  }}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium cursor-pointer ${
+                    !draftDownload && !draftReshare
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8]'
+                  }`}
+                >
+                  View Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftDownload((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium cursor-pointer ${
+                    draftDownload
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8]'
+                  }`}
+                >
+                  Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftReshare((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium cursor-pointer ${
+                    draftReshare
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8]'
+                  }`}
+                >
+                  Reshare
+                </button>
               </div>
             </div>
 
-            {draftPermission === 'time_limited' && (
-              <Input
-                type="date"
-                label="Expiration Date"
-                value={draftExpiry}
-                onChange={(e) => setDraftExpiry(e.target.value)}
-              />
-            )}
-
-            <div className="space-y-2">
-              <label className="block text-xs font-medium text-[#9CA3AF]">Maximum Download Limit</label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  { id: '1', label: '1 Download' },
-                  { id: '3', label: '3 Downloads' },
-                  { id: '5', label: '5 Downloads' },
-                  { id: 'unlimited', label: 'Unlimited' },
-                ].map((opt) => {
-                  const active = draftMaxDownloads === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDraftMaxDownloads(opt.id)}
-                      className={[
-                        'px-3 py-2 rounded-[8px] text-xs font-medium border transition-colors',
-                        active
-                          ? 'bg-[#131720] border-[#3B82F6] text-[#3B82F6]'
-                          : 'bg-[#131720]/50 border-white/[0.08] text-[#9CA3AF] hover:text-[#F3F4F6]',
-                      ].join(' ')}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+            <div>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-2">Update Expiry</label>
+              <div className="flex flex-wrap gap-2">
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setDraftDuration(preset.id)}
+                    className={`px-3 py-1.5 rounded-[8px] border text-xs font-medium cursor-pointer ${
+                      draftDuration === preset.id
+                        ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                        : 'bg-[#0B0E14] border-white/10 text-[#94A3B8]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
+              {draftDuration === 'custom' && (
+                <input
+                  type="datetime-local"
+                  value={draftCustomExpiry}
+                  onChange={(e) => setDraftCustomExpiry(e.target.value)}
+                  className="mt-2 w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC]"
+                />
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setDraftRequireChain((prev) => !prev)}
-              className="w-full p-3.5 rounded-[12px] bg-[#131720] border border-white/[0.08] flex items-center justify-between gap-3 text-left"
-            >
-              <div>
-                <p className="text-sm font-medium text-[#F3F4F6]">Enforce Blockchain SHA-256 Verification</p>
-                <p className="text-xs text-[#9CA3AF]">
-                  Block download unless decrypted file matches smart contract hash.
-                </p>
-              </div>
-              <span
-                className={[
-                  'w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center',
-                  draftRequireChain
-                    ? 'bg-[#3B82F6] justify-end'
-                    : 'bg-[#1A202C] justify-start border border-white/[0.08]',
-                ].join(' ')}
-              >
-                <span className="w-5 h-5 rounded-full bg-[#F3F4F6]" />
-              </span>
-            </button>
           </form>
         )}
       </Modal>
