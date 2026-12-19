@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -14,9 +15,11 @@ import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.j
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '.env') });
 
+const clientDistPath = path.resolve(__dirname, '..', 'client', 'dist');
 const PORT = process.env.PORT || 3000;
 const app = express();
 
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 
 const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -424,6 +427,17 @@ app.delete('/api/account', requireAuth, async (req, res) => {
 });
 
 registerMember4Routes(app, requireAuth, recordActivity);
+
+// Serve built React frontend in production (Express 5-safe SPA fallback)
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.use((req, res, next) => {
+    if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+      return res.sendFile(path.join(clientDistPath, 'index.html'));
+    }
+    next();
+  });
+}
 
 const startServer = async () => {
   try {
