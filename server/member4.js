@@ -148,6 +148,120 @@ const ownerFilter = (req) => ({
     $or: [{ ownerId: req.authUser.id }, { ownerEmail: req.authUser.email }],
 });
 
+export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, user }) {
+    try {
+        const fileId = fileDoc.vaultFileId;
+        const fileName = fileDoc.originalName;
+        const originalSha256 = sha256Hex(rawBuffer);
+        const totalLedger = await BlockchainLedger.countDocuments();
+        const blockNumber = 542200 + totalLedger + 1;
+        const txHash = '0x' + crypto.randomBytes(32).toString('hex');
+
+        if (passkey && String(passkey).trim().length >= 4) {
+            const { encryptedBuffer, saltHex, nonceHex, authTagHex } = encryptAesGcm(
+                rawBuffer,
+                String(passkey)
+            );
+
+            let encryptedBase64 = '';
+            let encryptedDiskName = '';
+            if (encryptedBuffer.length <= INLINE_MONGO_LIMIT) {
+                encryptedBase64 = encryptedBuffer.toString('base64');
+            } else {
+                encryptedDiskName = `enc_${fileId}.bin`;
+                fs.writeFileSync(path.join(uploadDir, encryptedDiskName), encryptedBuffer);
+            }
+
+            await Promise.all([
+                Member4CryptoMeta.findOneAndUpdate(
+                    { fileId },
+                    {
+                        fileId,
+                        fileName,
+                        sizeBytes: rawBuffer.length,
+                        ownerId: user.id,
+                        ownerEmail: user.email,
+                        algorithm: 'AES-256-GCM',
+                        iterations: PBKDF2_ITERATIONS,
+                        saltHex,
+                        nonceHex,
+                        authTagHex,
+                        originalSha256,
+                        encryptedBase64,
+                        encryptedDiskName,
+                        status: 'Encrypted',
+                    },
+                    { upsert: true, new: true }
+                ),
+                BlockchainLedger.create({
+                    fileId,
+                    fileName,
+                    ownerEmail: user.email,
+                    sha256Hash: originalSha256,
+                    txHash,
+                    blockNumber,
+                    version: 1,
+                    status: 'Confirmed',
+                }),
+                FileVersionRecord.create({
+                    fileId,
+                    fileName,
+                    ownerEmail: user.email,
+                    versionNumber: 1,
+                    sha256Hash: originalSha256,
+                    appDataRef: `gdrive_appdata_${fileId}_v1`,
+                    txHash,
+                    status: 'Active',
+                }),
+                addSecurityLog({
+                    userId: user.id,
+                    userEmail: user.email,
+                    fileId,
+                    fileName,
+                    action: 'ENCRYPTION',
+                    severity: 'SUCCESS',
+                    details: `Auto-encrypted during upload (AES-256-GCM) & anchored at Block #${blockNumber}`,
+                }),
+            ]);
+            return;
+        }
+
+        await Promise.all([
+            BlockchainLedger.create({
+                fileId,
+                fileName,
+                ownerEmail: user.email,
+                sha256Hash: originalSha256,
+                txHash,
+                blockNumber,
+                version: 1,
+                status: 'Confirmed',
+            }),
+            FileVersionRecord.create({
+                fileId,
+                fileName,
+                ownerEmail: user.email,
+                versionNumber: 1,
+                sha256Hash: originalSha256,
+                appDataRef: `gdrive_appdata_${fileId}_v1`,
+                txHash,
+                status: 'Active',
+            }),
+            addSecurityLog({
+                userId: user.id,
+                userEmail: user.email,
+                fileId,
+                fileName,
+                action: 'UPLOAD_PENDING_ENCRYPTION',
+                severity: 'INFO',
+                details: 'File uploaded via File Management; ready for AES-256-GCM passkey lock.',
+            }),
+        ]);
+    } catch (err) {
+        console.error('Member 4 upload sync error:', err.message);
+    }
+}
+
 export function registerMember4Routes(app, requireAuth, recordActivity) {
     // 1. Encryption Status + Live Stats
     app.get('/api/member4/encryption-status', requireAuth, async (req, res) => {
@@ -404,7 +518,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 4. Instant File Integrity Verification (accepts pre-computed localSha256 from browser!)
+    // 4. Instant File Integrity Verification
     app.post('/api/member4/verify-integrity', requireAuth, async (req, res) => {
         try {
             const { fileId, localSha256: clientSha256, fileContentBase64 } = req.body || {};

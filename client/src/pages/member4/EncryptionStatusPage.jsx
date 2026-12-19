@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, ShieldCheck, KeyRound, Upload, Trash2 } from 'lucide-react';
 import { member4Api } from '../../services/api.js';
 
@@ -18,6 +18,7 @@ export function EncryptionStatusPage() {
     const [deletingId, setDeletingId] = useState('');
     const [statusMsg, setStatusMsg] = useState('');
     const [error, setError] = useState('');
+    const passkeyInputRef = useRef(null);
 
     const loadFiles = async () => {
         try {
@@ -211,6 +212,7 @@ export function EncryptionStatusPage() {
                         className="bg-[#0E1117] border border-white/[0.08] rounded-[10px] px-3 py-2 text-sm text-[#F3F4F6] disabled:opacity-50"
                     />
                     <input
+                        ref={passkeyInputRef}
                         type="password"
                         name="vault-file-passkey"
                         autoComplete="new-password"
@@ -307,7 +309,7 @@ export function EncryptionStatusPage() {
                             <th className="p-4">Action</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-[rgba(168,85,247,0.12)]">
+                    <tbody className="divide-y divide-white/[0.06]">
                         {files.length === 0 ? (
                             <tr>
                                 <td colSpan={8} className="p-6 text-center text-[#9CA3AF]">
@@ -334,41 +336,58 @@ export function EncryptionStatusPage() {
                                     <td className="p-4">
                                         <span
                                             className={`px-2.5 py-1 rounded-full text-xs font-semibold ${f.status === 'Encrypted'
-                                                    ? 'bg-emerald-500/15 text-emerald-400'
-                                                    : 'bg-amber-500/15 text-amber-400'
+                                                ? 'bg-emerald-500/15 text-emerald-400'
+                                                : 'bg-amber-500/15 text-amber-400'
                                                 }`}
                                         >
                                             {f.status}
                                         </span>
                                     </td>
                                     <td className="p-4">
-                                        {confirmDeleteId === f.fileId ? (
-                                            <div className="inline-flex items-center gap-2">
+                                        <div className="inline-flex items-center gap-2">
+                                            {f.canLockFromDisk && (
                                                 <button
                                                     type="button"
-                                                    disabled={deletingId === f.fileId}
-                                                    onClick={() => handleDelete(f.fileId, f.fileName)}
-                                                    className="px-2.5 py-1 rounded-[8px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                                    onClick={() => {
+                                                        setSelectedExistingId(f.fileId);
+                                                        setSelectedFile(null);
+                                                        passkeyInputRef.current?.focus();
+                                                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                                                    }}
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[8px] bg-[#3B82F6]/15 hover:bg-[#3B82F6]/25 text-[#3B82F6] border border-[#3B82F6]/35 text-xs font-semibold cursor-pointer"
                                                 >
-                                                    {deletingId === f.fileId ? 'Deleting...' : 'Confirm'}
+                                                    <Lock className="w-3.5 h-3.5" /> Encrypt
                                                 </button>
+                                            )}
+
+                                            {confirmDeleteId === f.fileId ? (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        disabled={deletingId === f.fileId}
+                                                        onClick={() => handleDelete(f.fileId, f.fileName)}
+                                                        className="px-2.5 py-1 rounded-[8px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                                    >
+                                                        {deletingId === f.fileId ? 'Deleting...' : 'Confirm'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setConfirmDeleteId('')}
+                                                        className="px-2.5 py-1 rounded-[8px] bg-[#1A202C] text-[#9CA3AF] text-xs font-semibold cursor-pointer"
+                                                    >
+                                                        Cancel
+                                                    </button>
+                                                </>
+                                            ) : (
                                                 <button
                                                     type="button"
-                                                    onClick={() => setConfirmDeleteId('')}
-                                                    className="px-2.5 py-1 rounded-[8px] bg-[#1A202C] text-[#9CA3AF] text-xs font-semibold cursor-pointer"
+                                                    onClick={() => setConfirmDeleteId(f.fileId)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold cursor-pointer"
                                                 >
-                                                    Cancel
+                                                    <Trash2 className="w-3.5 h-3.5" /> Delete
                                                 </button>
-                                            </div>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                onClick={() => setConfirmDeleteId(f.fileId)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 text-xs font-semibold cursor-pointer"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" /> Delete
-                                            </button>
-                                        )}
+                                            )}
+                                        </div>
                                     </td>
                                 </tr>
                             ))

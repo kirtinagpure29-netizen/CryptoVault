@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import File from '../models/File.js';
+import { syncUploadedFileToMember4 } from '../member4.js';
 
 const router = express.Router();
 const uploadDir = path.resolve('uploads');
@@ -92,13 +93,19 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       storageKey: req.file.filename,
       storageProvider: 'local',
     });
+    await syncUploadedFileToMember4({
+      fileDoc: savedFile,
+      rawBuffer: fileBuffer,
+      passkey: req.body?.passkey,
+      user: req.authUser,
+    });
 
     res.status(201).json({
       message: 'File uploaded and saved to MongoDB.',
       file: formatFileDoc(savedFile),
     });
   } catch (error) {
-    if (req.file) fs.unlink(req.file.path, () => {});
+    if (req.file) fs.unlink(req.file.path, () => { });
     res.status(500).json({ error: error.message || 'File upload failed.' });
   }
 });
