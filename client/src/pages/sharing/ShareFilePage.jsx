@@ -3,49 +3,19 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  Eye,
-  EyeOff,
-  FileKey2,
-  KeyRound,
-  Lock,
   RefreshCw,
   Send,
-  ShieldCheck,
-  Sparkles,
-  UserCheck,
 } from 'lucide-react';
 import { Button, Card, Modal, PageHeader, Table } from '../../components/ui';
 import { shareApi } from '../../services/api.js';
 
-const PERMISSION_META = {
-  download_decrypt: {
-    label: 'View & Download',
-    description: 'Recipient can preview in vault, verify integrity, and download decrypted file.',
-  },
-  view_verify: {
-    label: 'View Only (Read-Only)',
-    description: 'Recipient can preview and verify SHA-256 inside vault. Downloading is blocked.',
-  },
-  time_limited: {
-    label: 'Time-Limited Access',
-    description: 'Full access while active; automatically locks when the duration timer expires.',
-  },
-};
-
 const DURATION_PRESETS = [
-  { id: '1h', label: '1 Hour', hours: 1 },
-  { id: '24h', label: '24 Hours', hours: 24 },
-  { id: '7d', label: '7 Days', hours: 168 },
-  { id: '30d', label: '30 Days', hours: 720 },
+  { id: '2h', label: '2 Hours', hours: 2 },
+  { id: '1d', label: '1 Day', hours: 24 },
+  { id: '2d', label: '2 Days', hours: 48 },
+  { id: 'custom', label: 'Custom', hours: 'custom' },
   { id: 'never', label: 'Until Revoked', hours: null },
-  { id: 'custom', label: 'Custom Date', hours: 'custom' },
 ];
-
-const generatePasskey = () => {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const pick = () => chars[Math.floor(Math.random() * chars.length)];
-  return `CV-${pick()}${pick()}${pick()}${pick()}-${pick()}${pick()}${pick()}${pick()}`;
-};
 
 export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing = false }) {
   const [files, setFiles] = useState([]);
@@ -56,16 +26,15 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
 
   const [selectedFileId, setSelectedFileId] = useState('');
   const [selectedRecipientId, setSelectedRecipientId] = useState('');
-  const [permission, setPermission] = useState('download_decrypt');
-  const [durationPreset, setDurationPreset] = useState('24h');
+  const [allowDownload, setAllowDownload] = useState(true);
+  const [allowReshare, setAllowReshare] = useState(false);
+  const [durationPreset, setDurationPreset] = useState('1d');
   const [customExpiry, setCustomExpiry] = useState('');
-  const [sharePasskey, setSharePasskey] = useState('');
-  const [showPasskey, setShowPasskey] = useState(false);
   const [shareNote, setShareNote] = useState('');
 
-  const [isWrapping, setIsWrapping] = useState(false);
+  const [isSharing, setIsSharing] = useState(false);
   const [confirmModalGrant, setConfirmModalGrant] = useState(null);
-  const [lastIssuedPasskey, setLastIssuedPasskey] = useState('');
+  const [lastTempPassword, setLastTempPassword] = useState('');
   const [copiedPasskey, setCopiedPasskey] = useState(false);
 
   const loadContext = async () => {
@@ -85,7 +54,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         loadedRecipients.some((r) => r.id === prev) ? prev : loadedRecipients[0]?.id || ''
       );
     } catch (err) {
-      setErrorMsg(err.message || 'Unable to load sharing context.');
+      setErrorMsg(err.message || 'Unable to load files.');
     } finally {
       setLoading(false);
     }
@@ -93,11 +62,12 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
 
   useEffect(() => {
     loadContext();
-  }, []);
+  }, [propFiles.length]);
 
   const selectedFile = files.find((f) => f.mongoId === selectedFileId) || files[0] || null;
   const selectedRecipient =
     recipients.find((r) => r.id === selectedRecipientId) || recipients[0] || null;
+  const isViewOnly = !allowDownload && !allowReshare;
 
   const handleCopyPasskey = async (value) => {
     if (!value) return;
@@ -106,11 +76,11 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       setCopiedPasskey(true);
       setTimeout(() => setCopiedPasskey(false), 1800);
     } catch {
-      // ignore clipboard errors
+      // ignore
     }
   };
 
-  const handleWrapAndShare = async (e) => {
+  const handleShare = async (e) => {
     e.preventDefault();
     if (!selectedFile || !selectedRecipient) return;
 
@@ -120,7 +90,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
 
     if (chosenPreset?.hours === 'custom') {
       if (!customExpiry) {
-        setErrorMsg('Please select a custom expiration date and time.');
+        setErrorMsg('Please select a custom expiry date and time.');
         return;
       }
       expiresAt = new Date(customExpiry).toISOString();
@@ -128,40 +98,32 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       durationHours = chosenPreset.hours;
     }
 
-    if (permission === 'time_limited' && !durationHours && !expiresAt) {
-      setErrorMsg('Time-Limited Access requires an access duration.');
-      return;
-    }
-
-    const cleanPasskey = sharePasskey.trim();
-    if (cleanPasskey && cleanPasskey.length < 4) {
-      setErrorMsg('Separate Share Passkey must be at least 4 characters.');
-      return;
-    }
-
-    setIsWrapping(true);
+    setIsSharing(true);
     setErrorMsg('');
     try {
       const res = await shareApi.createShare({
         fileMongoId: selectedFile.mongoId,
         recipientId: selectedRecipient.id,
-        permission,
+        permissions: {
+          viewOnly: isViewOnly,
+          edit: false,
+          download: allowDownload,
+          reshare: allowReshare,
+        },
         durationHours,
         expiresAt,
-        sharePasskey: cleanPasskey,
         note: shareNote,
       });
       if (res?.grant) {
         setGrants((prev) => [res.grant, ...prev]);
-        setLastIssuedPasskey(cleanPasskey);
+        setLastTempPassword(res.temporaryPassword || '');
         setConfirmModalGrant(res.grant);
-        setSharePasskey('');
         setShareNote('');
       }
     } catch (err) {
       setErrorMsg(err.message || 'Could not share file.');
     } finally {
-      setIsWrapping(false);
+      setIsSharing(false);
     }
   };
 
@@ -171,10 +133,8 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       header: 'File',
       render: (row) => (
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#F3F4F6] truncate max-w-[200px]">{row.fileName}</p>
-          <p className="text-xs text-[#9CA3AF] font-mono-tabular">
-            {row.vaultFileId} · {row.sizeLabel}
-          </p>
+          <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[200px]">{row.fileName}</p>
+          <p className="text-xs text-[#94A3B8]">{row.sizeLabel}</p>
         </div>
       ),
     },
@@ -183,47 +143,44 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       header: 'Recipient',
       render: (row) => (
         <div className="min-w-0">
-          <p className="text-sm font-medium text-[#F3F4F6] truncate max-w-[180px]">{row.recipientName}</p>
-          <p className="text-xs text-[#9CA3AF] truncate max-w-[180px]">{row.recipientEmail}</p>
+          <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[180px]">{row.recipientName}</p>
+          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.recipientEmail}</p>
         </div>
       ),
     },
     {
-      key: 'permission',
-      header: 'Policy & Duration',
+      key: 'permissionLabel',
+      header: 'Permissions',
       render: (row) => (
-        <div>
-          <p className="text-xs font-medium text-[#F3F4F6]">
-            {PERMISSION_META[row.permission]?.label || row.permission}
-          </p>
-          <p className="text-xs text-[#9CA3AF] tabular-nums">
-            {row.expiresAt ? `Expires ${row.expiresAt} UTC` : 'Until revoked'}
-          </p>
-        </div>
+        <span className="text-xs font-medium text-[#60A5FA] whitespace-nowrap">
+          {row.permissionLabel || 'View Only'}
+        </span>
       ),
     },
     {
-      key: 'security',
-      header: 'Protection',
+      key: 'expiresAt',
+      header: 'Expires',
       render: (row) => (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9CA3AF]">
-          <Lock className="w-3.5 h-3.5 text-[#3B82F6]" />
-          <span>{row.passkeyProtected ? 'Share Passkey' : 'Account Auth'}</span>
+        <span className="text-xs text-[#94A3B8] whitespace-nowrap">
+          {row.expiresAt || 'Until revoked'}
         </span>
       ),
     },
     {
       key: 'status',
-      header: 'State',
+      header: 'Status',
       align: 'right',
       render: (row) => (
         <span
-          className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${
-            row.status === 'active' ? 'text-[#3B82F6]' : 'text-[#9CA3AF]'
+          className={`text-xs font-medium capitalize ${
+            row.status === 'active'
+              ? 'text-emerald-400'
+              : row.status === 'revoked'
+              ? 'text-[#F87171]'
+              : 'text-amber-400'
           }`}
         >
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>{row.status === 'active' ? 'Active Grant' : row.status}</span>
+          {row.status}
         </span>
       ),
     },
@@ -232,22 +189,22 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
   return (
     <div className="space-y-6">
       <PageHeader
-        kicker="Controlled File Sharing"
-        title="Share Vault File"
-        description="Assign permissions, set an access duration, and protect the share with a separate Share Passkey. You can revoke access at any moment."
+        kicker="Secure File Sharing"
+        title="Share File"
+        description="Share a file directly with a registered member and set permissions and expiry."
         actions={
           <div className="flex items-center gap-2">
             <Button
               variant="secondary"
               size="sm"
-              leftIcon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
+              icon={<RefreshCw className={`w-4 h-4 ${isRefreshing || loading ? 'animate-spin' : ''}`} />}
               onClick={loadContext}
             >
               Refresh
             </Button>
             {onNavigate && (
               <Button variant="secondary" size="sm" onClick={() => onNavigate('revoke-access')}>
-                Manage Revocations
+                Revoke Access
               </Button>
             )}
           </div>
@@ -255,28 +212,20 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       />
 
       {errorMsg && (
-        <div className="p-3.5 rounded-[10px] bg-red-500/10 border border-red-500/30 text-sm text-red-400">
+        <div className="p-3.5 rounded-[10px] bg-[#EF4444]/10 border border-[#EF4444]/30 text-sm text-[#F87171]">
           {errorMsg}
         </div>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <Card className="xl:col-span-5">
-          <form onSubmit={handleWrapAndShare} className="space-y-5">
+          <form onSubmit={handleShare} className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F4F6]">Configure Share Policy</h2>
-              <p className="text-xs text-[#9CA3AF] mt-0.5">
-                Recipient needs both their CryptoVault login and your separate Share Passkey to open this file.
-              </p>
-            </div>
-
-            {/* 1. File */}
-            <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">1. Select File</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">1. Select File</label>
               <select
                 value={selectedFileId}
                 onChange={(e) => setSelectedFileId(e.target.value)}
-                className="w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] focus:outline-none focus:border-[#2563EB]"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#3B82F6]"
               >
                 {files.length === 0 ? (
                   <option value="">No uploaded files available</option>
@@ -290,16 +239,15 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               </select>
             </div>
 
-            {/* 2. Recipient */}
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">2. Select Recipient</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">2. Select Recipient</label>
               <select
                 value={selectedRecipientId}
                 onChange={(e) => setSelectedRecipientId(e.target.value)}
-                className="w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] focus:outline-none focus:border-[#2563EB]"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#3B82F6]"
               >
                 {recipients.length === 0 ? (
-                  <option value="">No other verified users registered yet</option>
+                  <option value="">No other registered users yet</option>
                 ) : (
                   recipients.map((rec) => (
                     <option key={rec.id} value={rec.id}>
@@ -308,140 +256,89 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
                   ))
                 )}
               </select>
-              {selectedRecipient && (
-                <p className="mt-1.5 text-[11px] text-[#9CA3AF] flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-[#3B82F6]" />
-                  Fingerprint: <span className="font-mono-tabular">{selectedRecipient.publicKeyFingerprint}</span>
-                </p>
-              )}
             </div>
 
-            {/* 3. Permission */}
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">3. Access Permission</label>
-              <div className="space-y-2">
-                {Object.keys(PERMISSION_META).map((permKey) => {
-                  const active = permission === permKey;
-                  const meta = PERMISSION_META[permKey];
-                  return (
-                    <button
-                      key={permKey}
-                      type="button"
-                      onClick={() => setPermission(permKey)}
-                      className={[
-                        'w-full text-left p-3 rounded-[10px] border transition-colors',
-                        active
-                          ? 'bg-[#0E1117] border-[#2563EB]'
-                          : 'bg-[#0E1117]/60 border-white/[0.08] hover:border-white/[0.16]',
-                      ].join(' ')}
-                    >
-                      <p className="text-sm font-medium text-[#F3F4F6]">{meta.label}</p>
-                      <p className="mt-0.5 text-xs text-[#9CA3AF]">{meta.description}</p>
-                    </button>
-                  );
-                })}
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">3. Permissions</label>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAllowDownload(false);
+                    setAllowReshare(false);
+                  }}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    isViewOnly
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  View Only
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowDownload((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    allowDownload
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAllowReshare((v) => !v)}
+                  className={`px-3 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                    allowReshare
+                      ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                      : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  Reshare
+                </button>
               </div>
             </div>
 
-            {/* 4. Duration */}
             <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5 flex items-center gap-1.5">
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5 flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#3B82F6]" />
-                <span>4. Access Duration (Unlimited opens while active)</span>
+                <span>4. Expiry Duration</span>
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {DURATION_PRESETS.map((preset) => {
-                  const active = durationPreset === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => setDurationPreset(preset.id)}
-                      className={[
-                        'px-2.5 py-2 rounded-[8px] border text-xs font-medium transition-colors',
-                        active
-                          ? 'bg-[#2563EB] border-[#2563EB] text-white'
-                          : 'bg-[#0E1117] border-white/[0.08] text-[#9CA3AF] hover:text-[#F3F4F6]',
-                      ].join(' ')}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setDurationPreset(preset.id)}
+                    className={`px-2.5 py-2 rounded-[8px] border text-xs font-medium transition-colors cursor-pointer ${
+                      durationPreset === preset.id
+                        ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                        : 'bg-[#0B0E14] border-white/10 text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
               {durationPreset === 'custom' && (
                 <input
                   type="datetime-local"
                   value={customExpiry}
                   onChange={(e) => setCustomExpiry(e.target.value)}
-                  className="mt-2.5 w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] focus:outline-none focus:border-[#2563EB]"
+                  className="mt-2.5 w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC]"
                 />
               )}
             </div>
 
-            {/* 5. Separate Share Passkey */}
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-medium text-[#9CA3AF] flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-[#3B82F6]" />
-                  <span>5. Separate Share Passkey</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSharePasskey(generatePasskey());
-                    setShowPasskey(true);
-                  }}
-                  className="text-xs font-medium text-[#3B82F6] hover:underline inline-flex items-center gap-1"
-                >
-                  <Sparkles className="w-3 h-3" />
-                  Generate
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  type={showPasskey ? 'text' : 'password'}
-                  value={sharePasskey}
-                  onChange={(e) => setSharePasskey(e.target.value)}
-                  placeholder="Enter a separate passkey for recipient (min 4 chars)"
-                  autoComplete="new-password"
-                  className="w-full h-10 pl-3 pr-20 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
-                />
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-                  {sharePasskey && (
-                    <button
-                      type="button"
-                      onClick={() => handleCopyPasskey(sharePasskey)}
-                      title="Copy Passkey"
-                      className="p-1.5 text-[#9CA3AF] hover:text-[#F3F4F6]"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowPasskey((v) => !v)}
-                    title={showPasskey ? 'Hide' : 'Show'}
-                    className="p-1.5 text-[#9CA3AF] hover:text-[#F3F4F6]"
-                  >
-                    {showPasskey ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-              <p className="mt-1.5 text-[11px] text-[#9CA3AF]">
-                Never reuse your personal master password here. Share this passkey privately with the recipient.
-              </p>
-            </div>
-
-            {/* 6. Note */}
-            <div>
-              <label className="block text-xs font-medium text-[#9CA3AF] mb-1.5">Note (Optional)</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">Note (Optional)</label>
               <input
                 type="text"
                 value={shareNote}
                 onChange={(e) => setShareNote(e.target.value)}
-                placeholder="Context for recipient..."
-                className="w-full h-10 px-3 rounded-[10px] bg-[#0E1117] border border-white/[0.10] text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none focus:border-[#2563EB]"
+                placeholder="Optional message..."
+                className="w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
               />
             </div>
 
@@ -449,53 +346,42 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               type="submit"
               variant="primary"
               className="w-full"
-              loading={isWrapping}
+              loading={isSharing}
               disabled={!selectedFile || !selectedRecipient}
-              leftIcon={<Send className="w-4 h-4" />}
+              icon={<Send className="w-4 h-4" />}
             >
-              Grant Encrypted Access
+              Share File
             </Button>
           </form>
         </Card>
 
-        <div className="xl:col-span-7 space-y-4">
-          <Card>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-base font-semibold text-[#F3F4F6]">Recent Share Grants</h2>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Active and historical share policies issued from your vault.
-                </p>
-              </div>
-              {onNavigate && (
-                <Button variant="ghost" size="sm" onClick={() => onNavigate('shared-by-me')}>
-                  View All
-                </Button>
-              )}
-            </div>
-
-            <Table
-              columns={columns}
-              data={grants}
-              emptyState={
-                <div className="text-center py-10 space-y-2">
-                  <FileKey2 className="w-7 h-7 text-[#3B82F6] mx-auto" />
-                  <p className="text-sm font-medium text-[#F3F4F6]">No share grants yet</p>
-                  <p className="text-xs text-[#9CA3AF]">
-                    Select a file, recipient, duration, and passkey on the left to issue your first grant.
-                  </p>
-                </div>
-              }
-            />
-          </Card>
-        </div>
+        <Card
+          className="xl:col-span-7"
+          title="Recent Shares"
+          headerAction={
+            onNavigate && (
+              <Button variant="ghost" size="sm" onClick={() => onNavigate('shared-by-me')}>
+                View All
+              </Button>
+            )
+          }
+        >
+          <Table
+            columns={columns}
+            data={grants}
+            rowKey={(row) => row.id}
+            loading={loading}
+            emptyTitle="No shares yet"
+            emptyDescription="Select a file and recipient on the left to share."
+          />
+        </Card>
       </div>
 
       <Modal
         isOpen={Boolean(confirmModalGrant)}
         onClose={() => setConfirmModalGrant(null)}
-        title="Share Grant Issued"
-        subtitle="Recipient can now see this file in Shared with Me."
+        title="File Shared"
+        subtitle="Access granted with a unique temporary password."
         footer={
           <div className="flex items-center justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmModalGrant(null)}>
@@ -509,7 +395,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
                   onNavigate('shared-by-me');
                 }}
               >
-                Manage Grants
+                Manage Shares
               </Button>
             )}
           </div>
@@ -517,32 +403,32 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       >
         {confirmModalGrant && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-start gap-2.5">
+            <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="text-xs text-[#D1D5DB] space-y-1">
+              <div className="text-xs text-[#CBD5E1] space-y-1">
                 <p>
-                  <strong className="text-[#F3F4F6]">{confirmModalGrant.fileName}</strong> shared with{' '}
-                  <strong className="text-[#F3F4F6]">{confirmModalGrant.recipientEmail}</strong>
+                  <strong className="text-[#F8FAFC]">{confirmModalGrant.fileName}</strong> shared with{' '}
+                  <strong className="text-[#F8FAFC]">{confirmModalGrant.recipientEmail}</strong>
                 </p>
                 <p>
-                  Permission: {PERMISSION_META[confirmModalGrant.permission]?.label || confirmModalGrant.permission} ·{' '}
-                  {confirmModalGrant.expiresAt ? `Expires ${confirmModalGrant.expiresAt} UTC` : 'Active until revoked'}
+                  Permissions: {confirmModalGrant.permissionLabel} ·{' '}
+                  {confirmModalGrant.expiresAt ? `Expires ${confirmModalGrant.expiresAt}` : 'Until revoked'}
                 </p>
               </div>
             </div>
 
-            {lastIssuedPasskey && (
-              <div className="p-3.5 rounded-[10px] bg-[#0E1117] border border-[#2563EB]/40 space-y-2">
-                <p className="text-xs font-medium text-[#93C5FD]">
-                  Separate Share Passkey (Send privately to recipient)
+            {lastTempPassword && (
+              <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-[#3B82F6]/40 space-y-2">
+                <p className="text-xs font-medium text-[#60A5FA]">
+                  Temporary Access Password (share with recipient)
                 </p>
                 <div className="flex items-center justify-between gap-2">
-                  <code className="text-sm font-mono-tabular text-[#F3F4F6]">{lastIssuedPasskey}</code>
+                  <code className="text-sm font-mono text-[#F8FAFC]">{lastTempPassword}</code>
                   <Button
                     size="sm"
                     variant="secondary"
-                    leftIcon={<Copy className="w-3.5 h-3.5" />}
-                    onClick={() => handleCopyPasskey(lastIssuedPasskey)}
+                    icon={<Copy className="w-3.5 h-3.5" />}
+                    onClick={() => handleCopyPasskey(lastTempPassword)}
                   >
                     {copiedPasskey ? 'Copied' : 'Copy'}
                   </Button>

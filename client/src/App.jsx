@@ -74,6 +74,10 @@ export default function App() {
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('view')
       : null;
+  const initialShareIdParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('shareId')
+      : null;
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [publicView, setPublicView] = useState(
@@ -466,7 +470,9 @@ export default function App() {
           )}
           {activePage === 'access-permissions' && <AccessPermissionsPage isRefreshing={false} />}
           {activePage === 'shared-by-me' && <SharedByMePage isRefreshing={false} />}
-          {activePage === 'shared-with-me' && <SharedWithMePage isRefreshing={false} />}
+          {activePage === 'shared-with-me' && (
+            <SharedWithMePage isRefreshing={false} initialShareId={initialShareIdParam} />
+          )}
           {activePage === 'access-history' && <AccessHistoryPage isRefreshing={false} />}
           {activePage === 'revoke-access' && <RevokeAccessPage isRefreshing={false} />}
         </main>
