@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import { ArrowRight, Check, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout.jsx';
 import { Button, Input } from '../../components/ui/index.js';
@@ -89,7 +89,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           label="Full Name"
           type="text"
           autoComplete="name"
-          placeholder="Kirti Nagpure"
+          placeholder="Enter your full name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           leftIcon={<User className="w-4 h-4" />}
@@ -215,3 +215,4 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
     </AuthLayout>
   );
 }
+
