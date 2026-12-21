@@ -102,6 +102,7 @@ export default function FileUploadPage({
         const res = await fileApi.uploadFile(item.file, {
           recoveryEnabled: item.recoveryEnabled,
           fragments: item.fragments,
+          passkey,
         });
         if (res?.file) uploadedRecords.push(res.file);
       }

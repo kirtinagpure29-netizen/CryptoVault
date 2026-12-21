@@ -1,25 +1,30 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import File from '../models/File.js';
 import { User } from '../models/User.js';
 import { Share, ShareEvent } from '../models/Share.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const uploadDir = path.resolve(__dirname, '..', 'uploads');
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+import {
+  readStoredFileBuffer,
+  replaceStoredFileBuffer,
+  streamStoredFileToResponse,
+} from '../utils/storage.js';
 
 const editUpload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadDir),
-    filename: (_req, file, cb) => cb(null, `edit-${crypto.randomUUID()}${path.extname(file.originalname)}`),
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 },
 });
+
+const resolveAppUrl = (req) => {
+  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+  const origin = String(req?.headers?.origin || '').trim().replace(/\/$/, '');
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const host = req?.get?.('host');
+  if (host) {
+    return `${req.protocol || 'https'}://${host}`.replace(/\/$/, '');
+  }
+  return 'http://localhost:5173';
+};
 
 const UNLOCK_SECRET =
   process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || 'cryptovault-share-unlock-key';
@@ -534,7 +539,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         return res.status(400).json({ error: 'Expiry date/time must be in the future.' });
       }
 
-      const appUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+      const appUrl = resolveAppUrl(req);
       const cleanCustomPasskey = String(sharePasskey || '').trim();
       if (cleanCustomPasskey && cleanCustomPasskey.length < 4) {
         return res.status(400).json({ error: 'Temporary password must be at least 4 characters.' });
@@ -804,12 +809,10 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
-    if (!fs.existsSync(filePath)) {
+    const buffer = await readStoredFileBuffer(file);
+    if (!buffer) {
       return res.status(404).json({ error: 'File payload missing on server.' });
     }
-
-    const buffer = fs.readFileSync(filePath);
     const fullSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
     const shortRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
     const verified = shortRoot === file.integrityRoot;
@@ -876,12 +879,11 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
-    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File missing on server.' });
-
-    res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
-    fs.createReadStream(filePath).pipe(res);
+    const streamed = await streamStoredFileToResponse(file, res, {
+      disposition: 'inline',
+      fileName: file.originalName,
+    });
+    if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
   });
 
   // 13. Download shared file (requires Download permission)
@@ -895,8 +897,11 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
-    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File missing on server.' });
+    const streamed = await streamStoredFileToResponse(file, res, {
+      disposition: 'attachment',
+      fileName: file.originalName,
+    });
+    if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
 
     share.downloadsCount = (share.downloadsCount || 0) + 1;
     await share.save();
@@ -909,8 +914,6 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
       actorRole: 'Recipient',
       outcome: 'Success',
     });
-
-    res.download(filePath, file.originalName);
   });
 
   // 14. Edit shared text content (requires Edit permission)
@@ -929,9 +932,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId });
     if (!file) return res.status(404).json({ error: 'Original file no longer exists.' });
 
-    const filePath = path.join(uploadDir, file.storedName);
     const buffer = Buffer.from(content, 'utf8');
-    fs.writeFileSync(filePath, buffer);
+    await replaceStoredFileBuffer(file, buffer, file.mimeType);
 
     const { nextVersion } = await updateFileAfterEdit(file, buffer, buffer.length);
     const updatedShare = await Share.findOne({ id: share.id });
@@ -957,13 +959,11 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     try {
       const share = await Share.findOne({ id: req.params.id });
       if (!share) {
-        if (req.file) fs.unlink(req.file.path, () => {});
         return res.status(404).json({ error: 'Share not found.' });
       }
 
       const access = await assertRecipientAccess(share, req, 'edit');
       if (!access.ok) {
-        if (req.file) fs.unlink(req.file.path, () => {});
         return res.status(access.status).json({ error: access.error });
       }
 
@@ -971,14 +971,11 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
 
       const file = await File.findOne({ _id: share.fileMongoId });
       if (!file) {
-        fs.unlink(req.file.path, () => {});
         return res.status(404).json({ error: 'Original file no longer exists.' });
       }
 
-      const buffer = fs.readFileSync(req.file.path);
-      const targetPath = path.join(uploadDir, file.storedName);
-      fs.writeFileSync(targetPath, buffer);
-      fs.unlink(req.file.path, () => {});
+      const buffer = req.file.buffer;
+      await replaceStoredFileBuffer(file, buffer, req.file.mimetype || file.mimeType);
 
       const { nextVersion } = await updateFileAfterEdit(file, buffer, req.file.size);
       const updatedShare = await Share.findOne({ id: share.id });
@@ -997,7 +994,6 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         share: serializeShare(updatedShare),
       });
     } catch (err) {
-      if (req.file) fs.unlink(req.file.path, () => {});
       res.status(500).json({ error: err.message || 'File update failed.' });
     }
   });
@@ -1087,7 +1083,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         outcome: 'Success',
       });
 
-      const appUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+      const appUrl = resolveAppUrl(req);
       let emailWarning = '';
       if (sendEmail) {
         try {

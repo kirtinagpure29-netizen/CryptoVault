@@ -1,15 +1,59 @@
-let authToken = null;
+const AUTH_TOKEN_KEY = 'cryptovault_auth_token';
+
+function readStoredToken() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(AUTH_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+let authToken = readStoredToken();
+
+export function getAuthToken() {
+  return authToken;
+}
 
 export function setAuthToken(token) {
-  authToken = token;
+  authToken = token || null;
+  try {
+    if (typeof window !== 'undefined') {
+      if (authToken) {
+        window.localStorage.setItem(AUTH_TOKEN_KEY, authToken);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function clearAuthToken() {
-  authToken = null;
+  setAuthToken(null);
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 35000) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error('Request timed out. The server may still be waking up or an external service did not respond.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 async function request(path, options = {}) {
   const isFormData = options.body instanceof FormData;
+  const timeoutMs = options.timeoutMs || (isFormData ? 90000 : 35000);
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {}),
@@ -19,10 +63,15 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const response = await fetch(path, {
-    ...options,
-    headers,
-  });
+  const { timeoutMs: _ignored, ...fetchOptions } = options;
+  const response = await fetchWithTimeout(
+    path,
+    {
+      ...fetchOptions,
+      headers,
+    },
+    timeoutMs
+  );
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -112,7 +161,11 @@ export const fileApi = {
 
   downloadFile: async (mongoId, fileName) => {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    const res = await fetch(`/api/files/${encodeURIComponent(mongoId)}/download`, { headers });
+    const res = await fetchWithTimeout(
+      `/api/files/${encodeURIComponent(mongoId)}/download`,
+      { headers },
+      90000
+    );
     if (!res.ok) throw new Error('Download failed');
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
@@ -127,7 +180,11 @@ export const fileApi = {
 
   previewFileBlob: async (mongoId) => {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
-    const res = await fetch(`/api/files/${encodeURIComponent(mongoId)}/download`, { headers });
+    const res = await fetchWithTimeout(
+      `/api/files/${encodeURIComponent(mongoId)}/download`,
+      { headers },
+      90000
+    );
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.error || 'Could not load file preview');
@@ -210,7 +267,11 @@ export const shareApi = {
     if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
     if (unlockToken) headers['x-share-unlock'] = unlockToken;
 
-    const res = await fetch(`/api/shares/${encodeURIComponent(id)}/preview`, { headers });
+    const res = await fetchWithTimeout(
+      `/api/shares/${encodeURIComponent(id)}/preview`,
+      { headers },
+      90000
+    );
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.error || 'Preview failed');
@@ -227,7 +288,11 @@ export const shareApi = {
     if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
     if (unlockToken) headers['x-share-unlock'] = unlockToken;
 
-    const res = await fetch(`/api/shares/${encodeURIComponent(id)}/download`, { headers });
+    const res = await fetchWithTimeout(
+      `/api/shares/${encodeURIComponent(id)}/download`,
+      { headers },
+      90000
+    );
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.error || 'Shared download failed');

@@ -46,29 +46,77 @@ async function isDeliverableEmail(email) {
   }
 }
 
+const hasBrevoApiKey = () => Boolean(process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.trim());
+
 const mailTransporter = nodemailer.createTransport({
   service: 'gmail',
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 15000,
 });
 
+async function sendViaBrevo({ to, subject, text, html }) {
+  const senderEmail = (process.env.EMAIL_FROM || process.env.SMTP_USER || '').trim();
+  const senderName = (process.env.EMAIL_FROM_NAME || 'CryptoVault Security').trim();
+  if (!senderEmail) {
+    throw new Error('EMAIL_FROM (or SMTP_USER) is missing in environment variables.');
+  }
+
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      'api-key': process.env.BREVO_API_KEY.trim(),
+    },
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(`Brevo API error (${response.status}): ${errText || response.statusText}`);
+  }
+  console.log(`✅ Email sent via Brevo API to ${to}`);
+}
+
 async function sendEmail({ to, subject, text, html }) {
+  if (hasBrevoApiKey()) {
+    try {
+      await sendViaBrevo({ to, subject, text, html });
+      return;
+    } catch (err) {
+      console.error(`❌ Failed to send email via Brevo to ${to}:`, err.message);
+      throw err;
+    }
+  }
+
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    throw new Error('Email service is not configured (SMTP_USER / SMTP_PASS missing in .env).');
+    throw new Error(
+      'Email service is not configured (set BREVO_API_KEY + EMAIL_FROM, or SMTP_USER + SMTP_PASS).'
+    );
   }
   try {
     await mailTransporter.sendMail({
-      from: `"CryptoVault Security" <${process.env.SMTP_USER}>`,
+      from: `"${process.env.EMAIL_FROM_NAME || 'CryptoVault Security'}" <${process.env.SMTP_USER}>`,
       to,
       subject,
       text,
       html,
     });
-    console.log(`✅ Email sent successfully to ${to}`);
+    console.log(`✅ Email sent via SMTP to ${to}`);
   } catch (err) {
-    console.error(`❌ Failed to send email to ${to}:`, err.message);
+    console.error(`❌ Failed to send email via SMTP to ${to}:`, err.message);
     throw err;
   }
 }
@@ -448,13 +496,19 @@ const startServer = async () => {
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('MongoDB connected successfully!');
 
-    mailTransporter.verify((err) => {
-      if (err) {
-        console.error('❌ Gmail SMTP Error:', err.message);
-      } else {
-        console.log('✅ Gmail SMTP Ready to send emails!');
-      }
-    });
+    if (hasBrevoApiKey()) {
+      console.log('✅ Email transport: Brevo HTTPS API configured.');
+    } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
+      mailTransporter.verify((err) => {
+        if (err) {
+          console.error('❌ Gmail SMTP Error:', err.message);
+        } else {
+          console.log('✅ Gmail SMTP Ready to send emails!');
+        }
+      });
+    } else {
+      console.warn('⚠️ No email transport configured (set BREVO_API_KEY + EMAIL_FROM or SMTP_USER + SMTP_PASS).');
+    }
 
     app.listen(PORT, () => {
       console.log(`CryptoVault server running on http://localhost:${PORT}`);
