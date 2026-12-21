@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import {
   FILE_NAV_ITEMS,
   SECURITY_ITEMS,
@@ -74,17 +74,18 @@ export default function App() {
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('view')
       : null;
+  const initialResetTokenParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('resetToken') : null;
   const initialShareIdParam =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('shareId')
       : null;
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isRestoringSession, setIsRestoringSession] = useState(() => Boolean(getAuthToken()));
+  const [isRestoringSession, setIsRestoringSession] = useState(() => Boolean(getAuthToken()) && !initialResetTokenParam);
   const [publicView, setPublicView] = useState(
-    initialViewParam === 'shared-with-me' ? 'auth' : 'landing'
+    (initialViewParam === 'shared-with-me' || initialResetTokenParam) ? 'auth' : 'landing'
   );
-  const [authView, setAuthView] = useState('login');
+  const [authView, setAuthView] = useState(initialResetTokenParam ? 'forgot-password' : 'login');
   const [postLoginPage, setPostLoginPage] = useState(
     initialViewParam === 'shared-with-me' ? 'shared-with-me' : 'dashboard'
   );
@@ -166,7 +167,7 @@ export default function App() {
 
   useEffect(() => {
     refreshBootstrapStatus();
-    if (!getAuthToken()) return;
+    if (initialResetTokenParam || !getAuthToken()) return;
 
     let cancelled = false;
     setIsRestoringSession(true);
@@ -301,6 +302,7 @@ export default function App() {
     if (authView === 'forgot-password') {
       return (
         <ForgotPasswordPage
+          initialResetToken={initialResetTokenParam || ''}
           onNavigateAuth={setAuthView}
           onBackHome={() => setPublicView('landing')}
         />
@@ -526,3 +528,4 @@ export default function App() {
     </div>
   );
 }
+
