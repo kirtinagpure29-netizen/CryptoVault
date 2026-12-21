@@ -96,14 +96,14 @@ export const fileApi = {
       body: JSON.stringify({ updates }),
     }),
 
-  uploadFile: (file, { recoveryEnabled = false, fragments = 1 } = {}) => {
+  uploadFile: (file, { recoveryEnabled = false, fragments = 1, passkey = '' } = {}) => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('recoveryEnabled', String(recoveryEnabled));
     formData.append('fragments', String(fragments));
+    if (passkey) formData.append('passkey', passkey);
     return request('/api/files/upload', { method: 'POST', body: formData });
   },
-
   verifyAirp: (mongoId) =>
     request(`/api/files/${encodeURIComponent(mongoId)}/airp`, { method: 'PATCH' }),
 

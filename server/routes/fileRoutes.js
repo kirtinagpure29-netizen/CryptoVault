@@ -93,10 +93,14 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       storageKey: req.file.filename,
       storageProvider: 'local',
     });
+
+    const uploadPasskey =
+      req.body?.passkey || req.body?.password || req.body?.encryptionKey || '';
+
     await syncUploadedFileToMember4({
       fileDoc: savedFile,
       rawBuffer: fileBuffer,
-      passkey: req.body?.passkey,
+      passkey: uploadPasskey,
       user: req.authUser,
     });
 
