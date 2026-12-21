@@ -1,4 +1,4 @@
-import crypto from 'node:crypto';
+﻿import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,7 +87,7 @@ async function sendViaBrevo({ to, subject, text, html }) {
     const errText = await response.text().catch(() => '');
     throw new Error(`Brevo API error (${response.status}): ${errText || response.statusText}`);
   }
-  console.log(`✅ Email sent via Brevo API to ${to}`);
+  console.log(`âœ… Email sent via Brevo API to ${to}`);
 }
 
 async function sendEmail({ to, subject, text, html }) {
@@ -96,7 +96,7 @@ async function sendEmail({ to, subject, text, html }) {
       await sendViaBrevo({ to, subject, text, html });
       return;
     } catch (err) {
-      console.error(`❌ Failed to send email via Brevo to ${to}:`, err.message);
+      console.error(`âŒ Failed to send email via Brevo to ${to}:`, err.message);
       throw err;
     }
   }
@@ -114,9 +114,9 @@ async function sendEmail({ to, subject, text, html }) {
       text,
       html,
     });
-    console.log(`✅ Email sent via SMTP to ${to}`);
+    console.log(`âœ… Email sent via SMTP to ${to}`);
   } catch (err) {
-    console.error(`❌ Failed to send email via SMTP to ${to}:`, err.message);
+    console.error(`âŒ Failed to send email via SMTP to ${to}:`, err.message);
     throw err;
   }
 }
@@ -342,19 +342,42 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   const user = await User.findOne({ email: cleanEmail });
   if (user) {
     const raw = crypto.randomBytes(24).toString('hex');
+    await ResetToken.deleteMany({ email: cleanEmail });
     await ResetToken.create({
       tokenHash: sha256Hex(raw),
       email: cleanEmail,
       expiresAt: Date.now() + 900000,
     });
+
+    const baseUrl = (process.env.CLIENT_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const resetLink = `${baseUrl}/?resetToken=${encodeURIComponent(raw)}`;
+
     await sendEmail({
       to: cleanEmail,
-      subject: 'CryptoVault Password Recovery Token',
-      text: `Your password reset token is: ${raw}. It expires in 15 minutes.`,
-      html: `<div style="font-family:sans-serif;padding:16px"><h2>Password Reset</h2><p>Your recovery token is:</p><p><code>${raw}</code></p><p>This token expires in 15 minutes.</p></div>`,
+      subject: 'Reset your CryptoVault password',
+      text: `We received a request to reset your CryptoVault password.\n\nOpen this link to set a new password (expires in 15 minutes):\n${resetLink}\n\nIf you did not request this, you can safely ignore this email.`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 28px; background: #0E1117; color: #F3F4F6; border-radius: 12px; border: 1px solid #1F2937;">
+          <h2 style="margin: 0 0 12px; font-size: 20px; color: #FFFFFF;">Reset your password</h2>
+          <p style="margin: 0 0 20px; font-size: 14px; line-height: 1.6; color: #9CA3AF;">
+            We received a request to reset the password for your CryptoVault account (<strong style="color: #E5E7EB;">${cleanEmail}</strong>). Click the button below to choose a new password.
+          </p>
+          <a href="${resetLink}" style="display: inline-block; padding: 12px 24px; background: #2563EB; color: #FFFFFF; text-decoration: none; border-radius: 8px; font-size: 14px; font-weight: 600;">
+            Reset Password
+          </a>
+          <p style="margin: 20px 0 0; font-size: 12px; line-height: 1.5; color: #6B7280;">
+            This link will expire in <strong>15 minutes</strong> and can only be used once. If you did not request a password reset, you can safely ignore this email.
+          </p>
+          <hr style="border: none; border-top: 1px solid #1F2937; margin: 20px 0;" />
+          <p style="margin: 0; font-size: 11px; color: #6B7280; word-break: break-all;">
+            If the button doesn't work, copy and paste this link into your browser:<br />
+            <a href="${resetLink}" style="color: #60A5FA;">${resetLink}</a>
+          </p>
+        </div>
+      `,
     }).catch((err) => console.error('Reset email error:', err.message));
   }
-  res.json({ message: 'If that email is registered, a recovery token has been sent.' });
+  res.json({ message: 'If that email is registered, a password reset link has been sent.' });
 });
 
 app.post('/api/auth/reset-password', async (req, res) => {
@@ -362,7 +385,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
   const tokenHash = token ? sha256Hex(String(token).trim()) : '';
   const record = tokenHash ? await ResetToken.findOne({ tokenHash }) : null;
   if (!record || Date.now() > record.expiresAt) {
-    return res.status(400).json({ error: 'Invalid or expired token.' });
+    return res.status(400).json({ error: 'This reset link is invalid or has expired.' });
   }
   const user = await User.findOne({ email: record.email });
   if (!user || typeof newPassword !== 'string' || newPassword.length < 8) {
@@ -373,12 +396,14 @@ app.post('/api/auth/reset-password', async (req, res) => {
   user.passwordSalt = salt;
   user.passwordHash = hash;
   await user.save();
-  await ResetToken.deleteOne({ tokenHash });
+  await Promise.all([
+    ResetToken.deleteOne({ tokenHash }),
+    Session.deleteMany({ userId: user.id }),
+  ]);
 
   recordActivity(user.id, 'Completed password reset', 'Security', 'Success', req);
   res.json({ message: 'Password updated.' });
 });
-
 app.post('/api/auth/logout', requireAuth, async (req, res) => {
   await Session.deleteOne({ tokenHash: req.authSession.tokenHash });
   res.json({ message: 'Signed out.' });
@@ -497,17 +522,17 @@ const startServer = async () => {
     console.log('MongoDB connected successfully!');
 
     if (hasBrevoApiKey()) {
-      console.log('✅ Email transport: Brevo HTTPS API configured.');
+      console.log('âœ… Email transport: Brevo HTTPS API configured.');
     } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
       mailTransporter.verify((err) => {
         if (err) {
-          console.error('❌ Gmail SMTP Error:', err.message);
+          console.error('âŒ Gmail SMTP Error:', err.message);
         } else {
-          console.log('✅ Gmail SMTP Ready to send emails!');
+          console.log('âœ… Gmail SMTP Ready to send emails!');
         }
       });
     } else {
-      console.warn('⚠️ No email transport configured (set BREVO_API_KEY + EMAIL_FROM or SMTP_USER + SMTP_PASS).');
+      console.warn('âš ï¸ No email transport configured (set BREVO_API_KEY + EMAIL_FROM or SMTP_USER + SMTP_PASS).');
     }
 
     app.listen(PORT, () => {
