@@ -167,7 +167,7 @@ export default function App() {
 
   useEffect(() => {
     refreshBootstrapStatus();
-    if (!getAuthToken()) return;
+    if (initialResetTokenParam || !getAuthToken()) return;
 
     let cancelled = false;
     setIsRestoringSession(true);
@@ -528,3 +528,4 @@ export default function App() {
     </div>
   );
 }
+
