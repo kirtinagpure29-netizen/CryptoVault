@@ -14,8 +14,8 @@ import {
 export const FILE_NAV_ITEMS = [
   { id: 'files', label: 'My Files' },
   { id: 'upload', label: 'Upload File' },
-  { id: 'select-manual', label: 'Manual Selection' },
-  { id: 'select-all', label: 'Bulk Recovery' },
+  { id: 'select-manual', label: 'Select Files' },
+  { id: 'select-all', label: 'Batch Protection' },
 ];
 
 export const SHARING_ITEMS = [
@@ -31,7 +31,6 @@ export const SHARING_ITEMS = [
 export const SECURITY_ITEMS = [
   { id: 'encryption-status', label: 'Encryption Status' },
   { id: 'decryption', label: 'Decrypt File' },
-  { id: 'passkey-verify', label: 'Passkey Check' },
   { id: 'integrity-verify', label: 'Integrity Check' },
   { id: 'blockchain-history', label: 'Verification Ledger' },
   { id: 'security-logs', label: 'Security Logs' },
