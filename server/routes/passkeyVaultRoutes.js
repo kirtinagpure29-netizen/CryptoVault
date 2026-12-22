@@ -189,14 +189,25 @@ function maskEmail(email) {
 }
 
 function formatEntry(doc) {
+  let passkey = '';
+  let notes = '';
+  let undecryptable = false;
+  try {
+    passkey = decryptField(doc.encryptedSecret);
+    notes = doc.encryptedNotes ? decryptField(doc.encryptedNotes) : '';
+  } catch {
+    undecryptable = true;
+    notes = 'Saved with an older server key. Click Edit to re-save or Delete to remove.';
+  }
   return {
     id: String(doc._id),
     fileId: doc.fileId || '',
     fileName: doc.fileName || '',
     label: doc.label,
     category: doc.category || 'File Passkey',
-    passkey: decryptField(doc.encryptedSecret),
-    notes: doc.encryptedNotes ? decryptField(doc.encryptedNotes) : '',
+    passkey,
+    notes,
+    undecryptable,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

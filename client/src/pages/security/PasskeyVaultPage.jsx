@@ -575,7 +575,7 @@ export function PasskeyVaultPage({ files = [] }) {
                 {/* Secret Field */}
                 <div className="flex items-center gap-2 bg-[#131720] border border-white/[0.08] rounded-xl px-3.5 py-2.5 lg:min-w-[270px]">
                   <span className="flex-1 font-mono text-sm text-[#F3F4F6] truncate select-all">
-                    {isRevealed ? entry.passkey : '\u2022'.repeat(12)}
+                    {entry.undecryptable ? 'Key changed - re-save' : isRevealed ? entry.passkey : '\u2022'.repeat(12)}
                   </span>
                   <button
                     type="button"
