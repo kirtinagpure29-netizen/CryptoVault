@@ -1,4 +1,4 @@
-﻿import crypto from 'node:crypto';
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { PasskeyVaultEntry, PasskeyVaultOtp } from '../models/PasskeyVault.js';
@@ -199,6 +199,55 @@ function formatEntry(doc) {
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
+}
+
+export async function savePasskeyVaultEntry({
+  userId,
+  fileId = '',
+  fileName = '',
+  label = '',
+  category = 'File Passkey',
+  passkey = '',
+  notes = '',
+}) {
+  const uid = String(userId || '').trim();
+  const cleanLabel = String(label || fileName || '').trim().slice(0, 120);
+  if (!uid || !cleanLabel || !String(passkey || '').trim()) {
+    return null;
+  }
+
+  const safeCategory = ALLOWED_CATEGORIES.has(category) ? category : 'File Passkey';
+  const cleanFileId = String(fileId || '').trim();
+  const cleanFileName = String(fileName || '').trim().slice(0, 180);
+  const cleanNotes = String(notes || '').trim().slice(0, 500);
+  const encryptedSecret = encryptField(passkey);
+  const encryptedNotes = cleanNotes ? encryptField(cleanNotes) : null;
+
+  if (cleanFileId) {
+    return PasskeyVaultEntry.findOneAndUpdate(
+      { userId: uid, fileId: cleanFileId },
+      {
+        userId: uid,
+        fileId: cleanFileId,
+        fileName: cleanFileName,
+        label: cleanLabel,
+        category: safeCategory,
+        encryptedSecret,
+        encryptedNotes,
+      },
+      { upsert: true, new: true }
+    );
+  }
+
+  return PasskeyVaultEntry.create({
+    userId: uid,
+    fileId: '',
+    fileName: cleanFileName,
+    label: cleanLabel,
+    category: safeCategory,
+    encryptedSecret,
+    encryptedNotes,
+  });
 }
 
 export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordActivity) {

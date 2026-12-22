@@ -45,6 +45,7 @@ export default function FileUploadPage({
   const [uploadComplete, setUploadComplete] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [passkeyUnlocked, setPasskeyUnlocked] = useState(false);
+  const [saveToVault, setSaveToVault] = useState(true);
 
   const handleFilesAdded = (fileList) => {
     const incoming = Array.from(fileList).map((file, index) => ({
@@ -103,6 +104,7 @@ export default function FileUploadPage({
           recoveryEnabled: item.recoveryEnabled,
           fragments: item.fragments,
           passkey,
+          saveToVault,
         });
         if (res?.file) uploadedRecords.push(res.file);
       }
@@ -296,6 +298,23 @@ export default function FileUploadPage({
                 Password must be at least 8 characters.
               </p>
             )}
+
+            <label className="mt-4 flex items-start gap-2.5 cursor-pointer select-none rounded-xl bg-[#131720] border border-white/[0.08] px-3.5 py-3">
+              <input
+                type="checkbox"
+                checked={saveToVault}
+                onChange={(e) => setSaveToVault(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded accent-[#2563EB] cursor-pointer"
+              />
+              <span className="flex flex-col">
+                <span className="text-xs font-medium text-[#F3F4F6]">
+                  Save password to Passkey Vault (OTP-protected)
+                </span>
+                <span className="text-[11px] text-[#9CA3AF] mt-0.5">
+                  Automatically adds the file name and encrypted password to your Passkey Vault.
+                </span>
+              </span>
+            </label>
           </Card>
 
           <Card active={stats.insufficientStorage}>
