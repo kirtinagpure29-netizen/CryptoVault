@@ -1,4 +1,4 @@
-﻿import crypto from 'node:crypto';
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
 import { registerShareRoutes } from './routes/shareRoutes.js';
+import { registerPasskeyVaultRoutes } from './routes/passkeyVaultRoutes.js';
 import { registerMember4Routes } from './member4.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
 
@@ -214,6 +215,7 @@ const requireAuth = async (req, res, next) => {
 
 app.use('/api/files', requireAuth, fileRoutes);
 registerShareRoutes(app, requireAuth, sendEmail, recordActivity);
+registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordActivity);
 
 app.get('/api/auth/status', async (_req, res) => {
   const count = await User.countDocuments();

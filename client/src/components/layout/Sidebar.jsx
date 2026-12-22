@@ -7,6 +7,7 @@ import {
   User,
   LogOut,
   Lock,
+  KeyRound,
   X,
 } from 'lucide-react';
 
@@ -67,6 +68,12 @@ const NAV_HUBS = [
     label: 'Security & Audit',
     icon: ShieldCheck,
     matches: SECURITY_ITEMS.map((i) => i.id),
+  },
+  {
+    id: 'passkey-vault',
+    label: 'Passkey Vault',
+    icon: KeyRound,
+    matches: ['passkey-vault'],
   },
   {
     id: 'profile',

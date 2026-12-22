@@ -350,3 +350,38 @@ export const shareApi = {
     window.URL.revokeObjectURL(url);
   },
 };
+
+export const passkeyVaultApi = {
+  getStatus: (unlockToken = '') =>
+    request('/api/passkey-vault/status', {
+      headers: unlockToken ? { 'x-vault-unlock-token': unlockToken } : {},
+    }),
+  sendOtp: () => request('/api/passkey-vault/send-otp', { method: 'POST' }),
+  verifyOtp: (otp) =>
+    request('/api/passkey-vault/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ otp }),
+    }),
+  lock: () => request('/api/passkey-vault/lock', { method: 'POST' }),
+  listEntries: (unlockToken) =>
+    request('/api/passkey-vault/entries', {
+      headers: { 'x-vault-unlock-token': unlockToken },
+    }),
+  createEntry: (unlockToken, payload) =>
+    request('/api/passkey-vault/entries', {
+      method: 'POST',
+      headers: { 'x-vault-unlock-token': unlockToken },
+      body: JSON.stringify(payload),
+    }),
+  updateEntry: (unlockToken, id, payload) =>
+    request(`/api/passkey-vault/entries/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: { 'x-vault-unlock-token': unlockToken },
+      body: JSON.stringify(payload),
+    }),
+  deleteEntry: (unlockToken, id) =>
+    request(`/api/passkey-vault/entries/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'x-vault-unlock-token': unlockToken },
+    }),
+};

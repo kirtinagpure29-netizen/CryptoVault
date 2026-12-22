@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FILE_NAV_ITEMS,
   SECURITY_ITEMS,
@@ -24,6 +24,7 @@ import { IntegrityVerificationPage } from './pages/member4/IntegrityVerification
 import { BlockchainHistoryPage } from './pages/member4/BlockchainHistoryPage.jsx';
 import { SecurityLogsPage } from './pages/member4/SecurityLogsPage.jsx';
 import { VersionRecoveryPage } from './pages/member4/VersionRecoveryPage.jsx';
+import { PasskeyVaultPage } from './pages/security/PasskeyVaultPage.jsx';
 
 // File Management Module
 import FileUploadPage from './pages/file-management/FileUploadPage.jsx';
@@ -448,6 +449,7 @@ export default function App() {
           {activePage === 'blockchain-history' && <BlockchainHistoryPage />}
           {activePage === 'security-logs' && <SecurityLogsPage />}
           {activePage === 'version-recovery' && <VersionRecoveryPage />}
+          {activePage === 'passkey-vault' && <PasskeyVaultPage files={vaultFiles} />}
 
           {/* File Management Module */}
           {activePage === 'upload' && (
