@@ -4,8 +4,7 @@ import {
   Trash2,
   AlertTriangle,
   HardDrive,
-  KeyRound,
-  Link2,
+  ShieldAlert,
   CheckCircle2,
   Info,
 } from 'lucide-react';
@@ -82,7 +81,7 @@ export default function DeleteConfirmationPage({
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
         title="Confirm File Deletion"
-        subtitle={`Review deletion impact for ${currentFile.name} (${currentFile.id}) before permanently removing it.`}
+        subtitle={`Confirm permanent removal of ${currentFile.name} from your vault.`}
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('files')}>
@@ -106,13 +105,13 @@ export default function DeleteConfirmationPage({
             <div>
               <strong>Are you sure you want to permanently delete "{currentFile.name}"?</strong>
               <div style={{ marginTop: '4px', color: 'var(--text-secondary)' }}>
-                Once deleted, the System Share and encrypted ciphertext are purged permanently and cannot be recovered.
+                This action cannot be undone. Once deleted, the file cannot be recovered.
               </div>
             </div>
           </div>
 
           <h3 style={{ fontSize: '1.05rem', marginBottom: '12px' }}>
-            What Happens Across CryptoVault Layers
+            Before You Delete
           </h3>
 
           <div className="fm-delete-impact-list">
@@ -120,38 +119,26 @@ export default function DeleteConfirmationPage({
               <HardDrive size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                  1. Google Drive Ciphertext & AIRP Data Purged
+                  File Permanently Removed
                 </div>
                 <p style={{ fontSize: '0.82rem', marginTop: '3px' }}>
-                  Removes <code>{currentFile.driveFileId}</code> and frees{' '}
+                  Deletes this file from your storage and frees{' '}
                   <strong style={{ color: 'var(--accent-cyan)' }}>
                     {formatBytes(totalReclaimed)}
                   </strong>{' '}
-                  of Google Drive space.
+                  of space.
                 </p>
               </div>
             </div>
 
             <div className="fm-delete-impact-item">
-              <KeyRound size={19} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <ShieldAlert size={19} color="#EF4444" style={{ flexShrink: 0, marginTop: '2px' }} />
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                  2. 2-of-2 System Share & MongoDB Metadata Destroyed
+                  Shared Access Revoked
                 </div>
                 <p style={{ fontSize: '0.82rem', marginTop: '3px' }}>
-                  Deletes the stored System Share, all {currentFile.fragments || 1} fragment hashes, and sharing permissions from MongoDB.
-                </p>
-              </div>
-            </div>
-
-            <div className="fm-delete-impact-item">
-              <Link2 size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
-                  3. Blockchain Record Marked Revoked
-                </div>
-                <p style={{ fontSize: '0.82rem', marginTop: '3px' }}>
-                  Smart contract marks <strong>{currentFile.id}</strong> as inactive while preserving the immutable audit hash (<code>{currentFile.txHash}</code>).
+                  Anyone this file was shared with will immediately lose access to it.
                 </p>
               </div>
             </div>
@@ -169,11 +156,11 @@ export default function DeleteConfirmationPage({
             <strong>{currentFile.name}</strong>
           </div>
           <div className="fm-delete-row">
-            <span style={{ color: 'var(--text-secondary)' }}>CryptoVault ID</span>
+            <span style={{ color: 'var(--text-secondary)' }}>File ID</span>
             <span>{currentFile.id} · {currentFile.version}</span>
           </div>
           <div className="fm-delete-row">
-            <span style={{ color: 'var(--text-secondary)' }}>Drive Space Reclaimed</span>
+            <span style={{ color: 'var(--text-secondary)' }}>Storage Space Freed</span>
             <strong style={{ color: 'var(--accent-cyan)' }}>{formatBytes(totalReclaimed)}</strong>
           </div>
 
@@ -194,7 +181,7 @@ export default function DeleteConfirmationPage({
               >
                 <CheckCircle2 size={19} color="#3B82F6" />
                 <span>
-                  <strong>{currentFile.name}</strong> has been permanently removed from your vault.
+                  <strong>{currentFile.name}</strong> has been permanently deleted from your vault.
                 </span>
               </div>
               <Button
@@ -216,13 +203,13 @@ export default function DeleteConfirmationPage({
                   onChange={(e) => setAcknowledged(e.target.checked)}
                 />
                 <span>
-                  Yes, I want to permanently delete <strong>{currentFile.name}</strong> and destroy its Google Drive ciphertext and 2-of-2 System Share.
+                  Yes, I want to permanently delete <strong>{currentFile.name}</strong>. This action cannot be undone.
                 </span>
               </label>
 
               {deleting && (
                 <div style={{ marginTop: '14px' }}>
-                  <Loader label="Purging Google Drive ciphertext & destroying System Share..." />
+                  <Loader label="Deleting file..." />
                 </div>
               )}
 
