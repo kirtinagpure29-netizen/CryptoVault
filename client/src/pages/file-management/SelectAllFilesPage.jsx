@@ -123,7 +123,7 @@ export default function SelectAllFilesPage({
     },
     {
       key: 'recovery',
-      label: 'AIRP Status',
+      label: 'Recovery Status',
       render: () => (
         <Badge variant={enableRecoveryForAll ? 'cyan' : 'purple'}>
           {enableRecoveryForAll ? 'Recovery ON' : 'Recovery OFF'}
@@ -136,7 +136,7 @@ export default function SelectAllFilesPage({
     <AppLayout activeRoute="upload" onNavigate={onNavigate}>
       <PageHeader
         title="Select All Files"
-        subtitle="Apply unified AES-256-GCM encryption and optional full-batch AIRP recovery across all your vault files."
+        subtitle="Apply unified AES-256-GCM encryption and optional full-batch recovery protection across all your vault files."
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('upload')}>
@@ -157,7 +157,7 @@ export default function SelectAllFilesPage({
             <Info size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
               <strong>All {summary.count} files selected ({summary.totalFragments} total logical fragments).</strong>{' '}
-              Enabling full-batch AIRP recovery protects every file against fragment tampering, with storage requirements verified below before proceeding.
+              Enabling full-batch recovery protection protects every file against fragment tampering, with storage requirements verified below before proceeding.
             </div>
           </div>
 
@@ -182,7 +182,7 @@ export default function SelectAllFilesPage({
 
             <div className="fm-all-mode-box">
               <div>
-                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Full-Batch AIRP Recovery</div>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Full-Batch Recovery Recovery</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                   Create trusted recovery redundancy for all {summary.count} files
                 </div>
@@ -242,7 +242,7 @@ export default function SelectAllFilesPage({
               >
                 <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
-                  Insufficient Google Drive storage for Select All recovery. Switch to <strong>Select Manually</strong> or free additional Drive storage.
+                  Insufficient vault storage for Select All recovery. Switch to <strong>Select Manually</strong> or free additional Drive storage.
                 </span>
               </div>
             )}
@@ -262,7 +262,7 @@ export default function SelectAllFilesPage({
                 }}
               >
                 <CheckCircle2 size={17} color="#3B82F6" />
-                <span>AIRP recovery updated in MongoDB for all {summary.count} files!</span>
+                <span>recovery protection updated in MongoDB for all {summary.count} files!</span>
               </div>
             )}
 
@@ -299,7 +299,7 @@ export default function SelectAllFilesPage({
           <strong style={{ color: 'var(--accent-cyan)' }}>
             {formatBytes(summary.additionalRecoveryStorage)}
           </strong>{' '}
-          of additional Google Drive storage.
+          of additional vault storage.
         </p>
         <p style={{ fontSize: '0.84rem' }}>
           Total space required: <strong>{formatBytes(summary.totalRequired)}</strong> out of{' '}

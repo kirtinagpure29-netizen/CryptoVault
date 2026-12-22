@@ -111,29 +111,29 @@ export const member1Api = {
 };
 
 export const member4Api = {
-  getEncryptionStatus: () => request('/api/member4/encryption-status'),
+  getEncryptionStatus: () => request('/api/security/encryption-status'),
   encryptFile: (body) =>
-    request('/api/member4/encrypt', { method: 'POST', body: JSON.stringify(body) }),
+    request('/api/security/encrypt', { method: 'POST', body: JSON.stringify(body) }),
   verifyPasskey: (body) =>
-    request('/api/member4/verify-passkey', { method: 'POST', body: JSON.stringify(body) }),
+    request('/api/security/verify-passkey', { method: 'POST', body: JSON.stringify(body) }),
   decryptFile: (body) =>
-    request('/api/member4/decrypt', { method: 'POST', body: JSON.stringify(body) }),
+    request('/api/security/decrypt', { method: 'POST', body: JSON.stringify(body) }),
   verifyIntegrity: (body) =>
-    request('/api/member4/verify-integrity', { method: 'POST', body: JSON.stringify(body) }),
-  getBlockchainHistory: () => request('/api/member4/blockchain-history'),
-  getSecurityLogs: () => request('/api/member4/logs'),
-  getVersions: () => request('/api/member4/versions'),
+    request('/api/security/verify-integrity', { method: 'POST', body: JSON.stringify(body) }),
+  getBlockchainHistory: () => request('/api/security/blockchain-history'),
+  getSecurityLogs: () => request('/api/security/logs'),
+  getVersions: () => request('/api/security/versions'),
   restoreVersion: (versionId) =>
-    request(`/api/member4/versions/restore/${encodeURIComponent(versionId)}`, { method: 'POST' }),
+    request(`/api/security/versions/restore/${encodeURIComponent(versionId)}`, { method: 'POST' }),
   deleteFile: (fileId) =>
-    request(`/api/member4/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' }),
+    request(`/api/security/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' }),
   bulkDeleteFiles: (fileIds) =>
-    request('/api/member4/files/bulk-delete', {
+    request('/api/security/files/bulk-delete', {
       method: 'POST',
       body: JSON.stringify({ fileIds }),
     }),
   deleteVersion: (versionId) =>
-    request(`/api/member4/versions/${encodeURIComponent(versionId)}`, { method: 'DELETE' }),
+    request(`/api/security/versions/${encodeURIComponent(versionId)}`, { method: 'DELETE' }),
 };
 
 export const fileApi = {

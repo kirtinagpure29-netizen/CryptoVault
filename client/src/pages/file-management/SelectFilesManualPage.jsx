@@ -180,7 +180,7 @@ export default function SelectFilesManualPage({
     },
     {
       key: 'recovery',
-      label: 'AIRP Recovery',
+      label: 'Recovery Protection',
       render: (row) => (
         <button
           type="button"
@@ -198,7 +198,7 @@ export default function SelectFilesManualPage({
     <AppLayout activeRoute="upload" onNavigate={onNavigate}>
       <PageHeader
         title="Select Files Manually"
-        subtitle="Pick specific uploaded files and enable AIRP recovery only for critical documents."
+        subtitle="Pick specific uploaded files and enable recovery protection only for critical documents."
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('upload')}>
@@ -281,7 +281,7 @@ export default function SelectFilesManualPage({
               <strong>{formatBytes(metrics.encryptedBytes)}</strong>
             </div>
             <div className="fm-summary-row">
-              <span>AIRP Recovery Enabled ({metrics.recoveryCount} files)</span>
+              <span>Recovery Protection Enabled ({metrics.recoveryCount} files)</span>
               <strong style={{ color: 'var(--accent-cyan)' }}>
                 +{formatBytes(metrics.recoveryBytes)}
               </strong>
@@ -309,7 +309,7 @@ export default function SelectFilesManualPage({
               >
                 <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
-                  Insufficient storage. Deselect some files, turn AIRP recovery OFF for non-critical files, or free Google Drive space.
+                  Insufficient storage. Deselect some files, turn recovery protection OFF for non-critical files, or free vault storage space.
                 </span>
               </div>
             )}
@@ -329,7 +329,7 @@ export default function SelectFilesManualPage({
                 }}
               >
                 <HardDrive size={17} color="#3B82F6" />
-                <span>Manual AIRP recovery preferences saved to MongoDB!</span>
+                <span>Manual recovery protection preferences saved to MongoDB!</span>
               </div>
             )}
 

@@ -272,7 +272,7 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
 
 export function registerMember4Routes(app, requireAuth, recordActivity) {
     // 1. Encryption Status + Live Stats
-    app.get('/api/member4/encryption-status', requireAuth, async (req, res) => {
+    app.get('/api/security/encryption-status', requireAuth, async (req, res) => {
         try {
             const [encryptedDocs, uploadedFiles, alertCount, totalUsers] = await Promise.all([
                 Member4CryptoMeta.find(ownerFilter(req))
@@ -315,7 +315,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 1B. Fast Encrypt & Anchor
-    app.post('/api/member4/encrypt', requireAuth, async (req, res) => {
+    app.post('/api/security/encrypt', requireAuth, async (req, res) => {
         try {
             const { fileName, fileContentBase64, passkey, existingVaultFileId } = req.body || {};
             if (!passkey || passkey.length < 4) {
@@ -437,7 +437,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 2. Passkey Verification Page
-    app.post('/api/member4/verify-passkey', requireAuth, async (req, res) => {
+    app.post('/api/security/verify-passkey', requireAuth, async (req, res) => {
         try {
             const { fileId, passkey } = req.body || {};
             const meta = await Member4CryptoMeta.findOne({ fileId, ...ownerFilter(req) }).lean();
@@ -473,7 +473,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 3. Decryption + Integrity Verification Page
-    app.post('/api/member4/decrypt', requireAuth, async (req, res) => {
+    app.post('/api/security/decrypt', requireAuth, async (req, res) => {
         try {
             const { fileId, passkey } = req.body || {};
             const [meta, chainRec] = await Promise.all([
@@ -532,7 +532,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 4. Instant File Integrity Verification
-    app.post('/api/member4/verify-integrity', requireAuth, async (req, res) => {
+    app.post('/api/security/verify-integrity', requireAuth, async (req, res) => {
         try {
             const { fileId, localSha256: clientSha256, fileContentBase64 } = req.body || {};
             const localSha256 = clientSha256
@@ -603,7 +603,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 5. Blockchain Transaction History Page
-    app.get('/api/member4/blockchain-history', requireAuth, async (req, res) => {
+    app.get('/api/security/blockchain-history', requireAuth, async (req, res) => {
         try {
             const [ledgerDocs, uploadedFiles] = await Promise.all([
                 BlockchainLedger.find({ ownerEmail: req.authUser.email }).sort({ createdAt: -1 }).lean(),
@@ -636,7 +636,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 6. Security Activity Logs Page
-    app.get('/api/member4/logs', requireAuth, async (req, res) => {
+    app.get('/api/security/logs', requireAuth, async (req, res) => {
         try {
             const logs = await SecurityAuditLog.find({ userEmail: req.authUser.email })
                 .sort({ createdAt: -1 })
@@ -659,7 +659,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 7. File Version History & Recovery Page
-    app.get('/api/member4/versions', requireAuth, async (req, res) => {
+    app.get('/api/security/versions', requireAuth, async (req, res) => {
         try {
             const versions = await FileVersionRecord.find({ ownerEmail: req.authUser.email })
                 .sort({ createdAt: -1 })
@@ -680,7 +680,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    app.post('/api/member4/versions/restore/:versionId', requireAuth, async (req, res) => {
+    app.post('/api/security/versions/restore/:versionId', requireAuth, async (req, res) => {
         try {
             const target = await FileVersionRecord.findOne({
                 _id: req.params.versionId,
@@ -721,7 +721,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 7B. Delete File Version
-    app.delete('/api/member4/versions/:versionId', requireAuth, async (req, res) => {
+    app.delete('/api/security/versions/:versionId', requireAuth, async (req, res) => {
         try {
             const deleted = await FileVersionRecord.findOneAndDelete({
                 _id: req.params.versionId,
@@ -746,7 +746,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 8. Fast Delete Single File
-    app.delete('/api/member4/files/:fileId', requireAuth, async (req, res) => {
+    app.delete('/api/security/files/:fileId', requireAuth, async (req, res) => {
         try {
             const { fileId } = req.params;
             const [cryptoDoc, uploadedFile] = await Promise.all([
@@ -799,7 +799,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 9. Fast Batch Bulk Delete Selected Files
-    app.post('/api/member4/files/bulk-delete', requireAuth, async (req, res) => {
+    app.post('/api/security/files/bulk-delete', requireAuth, async (req, res) => {
         try {
             const fileIds = Array.isArray(req.body?.fileIds) ? req.body.fileIds : [];
             if (fileIds.length === 0) {

@@ -91,7 +91,7 @@ export default function FileDetailsPage({
         };
         onUpdateFile?.(recovered);
         setAirpMessage(
-          `AIRP recovered ${currentFile.corruptedFragment || 'affected fragment'} using trusted recovery data and re-verified AES-GCM + SHA-256 Integrity Root.`
+          `Recovery restored ${currentFile.corruptedFragment || 'affected fragment'} using trusted recovery data and re-verified AES-GCM + SHA-256 Integrity Root.`
         );
       } else {
         setAirpMessage(
@@ -183,7 +183,7 @@ export default function FileDetailsPage({
           </div>
         </Card>
 
-        {/* Right Card: Google Drive & Blockchain Anchoring */}
+        {/* Right Card: Encrypted Vault Storage & Blockchain Anchoring */}
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -198,11 +198,11 @@ export default function FileDetailsPage({
           <div className="fm-details-row">
             <span className="fm-details-label">Cloud Storage Provider</span>
             <span className="fm-details-value">
-              <HardDrive size={15} color="#3B82F6" /> Google Drive (Ciphertext Only)
+              <HardDrive size={15} color="#3B82F6" /> Encrypted Vault Storage (Ciphertext Only)
             </span>
           </div>
           <div className="fm-details-row">
-            <span className="fm-details-label">Google Drive File ID</span>
+            <span className="fm-details-label">Encrypted Vault Storage File ID</span>
             <span className="fm-details-value">
               <code>{currentFile.driveFileId}</code>
               <button
@@ -247,7 +247,7 @@ export default function FileDetailsPage({
         <div className="fm-fragment-header">
           <div>
             <h3 style={{ fontSize: '1.08rem' }}>
-              Fragment-Level Integrity Map (AIRP Inspection)
+              Fragment-Level Integrity Map (Recovery Inspection)
             </h3>
             <p style={{ fontSize: '0.84rem', marginTop: '4px' }}>
               Each fragment carries an independent SHA-256 hash verified against the on-chain Integrity Root.
@@ -257,14 +257,14 @@ export default function FileDetailsPage({
           <Button variant="primary" loading={airpRunning} onClick={handleRunAirp}>
             <RefreshCw size={16} />
             {isAlert && currentFile.recoveryEnabled
-              ? 'Run AIRP Verify & Recover'
+              ? 'Verify & Recover File'
               : 'Verify All Fragments'}
           </Button>
         </div>
 
         {airpRunning && (
           <div style={{ marginBottom: '14px' }}>
-            <Loader label="Running AIRP protocol: Check → Detect → Identify → Recover → Verify..." />
+            <Loader label="Running recovery check: Check → Detect → Identify → Recover → Verify..." />
           </div>
         )}
 

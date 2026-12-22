@@ -30,7 +30,7 @@ export function BlockchainHistoryPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-[#F3F4F6]">Blockchain Transaction History</h1>
                     <p className="text-sm text-[#9CA3AF]">
-                        Immutable SHA-256 file hash ledger recorded via Solidity smart contract.
+                        Tamper-evident SHA-256 hash ledger tracking every encrypted file event.
                     </p>
                 </div>
                 <button

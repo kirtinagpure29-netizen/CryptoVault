@@ -468,7 +468,7 @@ export function MainDashboardPage({
                               isProtected ? 'text-[#10B981]' : 'text-[#9CA3AF]'
                             }
                           >
-                            {isProtected ? 'AIRP Protected' : 'Standard Vault'}
+                            {isProtected ? 'Recovery Protected' : 'Standard Vault'}
                           </span>
                         </p>
                       </div>
@@ -564,7 +564,7 @@ export function MainDashboardPage({
                     Encrypt & Upload File
                   </p>
                   <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                    AES-256-GCM + AIRP recovery
+                    AES-256-GCM + Recovery protection
                   </p>
                 </div>
               </div>

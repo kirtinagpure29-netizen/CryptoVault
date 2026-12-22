@@ -319,7 +319,7 @@ export function ShareWithEmailPage({ files: propFiles = [], onNavigate, isRefres
                       handleAddEmail();
                     }
                   }}
-                  placeholder="receiver@gmail.com"
+                  placeholder="name@example.com"
                   className="flex-1 h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
                 />
                 <Button type="button" variant="secondary" icon={<Plus className="w-4 h-4" />} onClick={handleAddEmail}>

@@ -64,7 +64,7 @@ export function VersionRecoveryPage() {
                 <div>
                     <h1 className="text-2xl font-bold text-[#F3F4F6]">File Version History & Recovery</h1>
                     <p className="text-sm text-[#9CA3AF]">
-                        Encrypted recovery copies maintained in Google Drive hidden AppData folder.
+                        Encrypted recovery copies stored securely inside your cloud vault.
                     </p>
                 </div>
                 <button

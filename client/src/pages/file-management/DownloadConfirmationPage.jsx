@@ -34,8 +34,8 @@ const formatBytes = (bytes) => {
 };
 
 const DOWNLOAD_STAGES = [
-  '1. Fetch Encrypted Ciphertext from Google Drive',
-  '2. AIRP Fragment Verification & Recovery Check',
+  '1. Fetch Encrypted File from Vault Storage',
+  '2. Integrity Verification & Recovery Check',
   '3. PBKDF2 Derive Key & Decrypt User Share',
   '4. Reconstruct AES Key (User Share XOR System Share)',
   '5. AES-256-GCM Verify & Save Decrypted File',
@@ -89,7 +89,7 @@ export default function DownloadConfirmationPage({
         await fileApi.downloadFile(currentFile.mongoId, currentFile.name, passkey);
       }
 
-      // If file had a Tamper Alert and AIRP recovery was ON, mark it recovered & verified
+      // If file had a Tamper Alert and recovery protection was ON, mark it recovered & verified
       if (isTampered && currentFile.recoveryEnabled) {
         onUpdateFile?.({
           ...currentFile,
@@ -167,7 +167,7 @@ export default function DownloadConfirmationPage({
             </span>
           </div>
           <div className="fm-download-row">
-            <span className="fm-download-label">Google Drive Source ID</span>
+            <span className="fm-download-label">Encrypted Vault Storage Source ID</span>
             <code>{currentFile.driveFileId}</code>
           </div>
           <div className="fm-download-row">
