@@ -32,7 +32,8 @@ const resolveAppUrl = (req) => {
 };
 
 const UNLOCK_SECRET =
-  process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || 'cryptovault-share-unlock-key';
+  process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'cryptovault-share-unlock-key');
+if (!UNLOCK_SECRET) throw new Error('SHARE_UNLOCK_SECRET must be set in production.');
 
 const ownerFilter = (user) => ({
   $or: [{ ownerId: user.id }, { ownerEmail: user.email }],

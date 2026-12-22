@@ -38,6 +38,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 35000) {
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
+      credentials: 'include',
       ...options,
       signal: controller.signal,
     });
@@ -59,9 +60,7 @@ async function request(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  if (authToken) {
-    headers.Authorization = `Bearer ${authToken}`;
-  }
+  // Session is sent via HttpOnly cookie automatically
 
   const { timeoutMs: _ignored, ...fetchOptions } = options;
   const response = await fetchWithTimeout(
@@ -161,7 +160,7 @@ export const fileApi = {
     request(`/api/files/${encodeURIComponent(mongoId)}`, { method: 'DELETE' }),
 
   downloadFile: async (mongoId, fileName, passkey = '') => {
-    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    const headers = {};
     if (passkey) {
       headers['x-file-passkey'] = passkey;
     }
@@ -191,7 +190,7 @@ export const fileApi = {
   decryptPreviewBlob: async (mongoId, passkey) => {
     const headers = {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...({}),
     };
     const res = await fetchWithTimeout(
       `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,
@@ -217,7 +216,7 @@ export const fileApi = {
   decryptPreviewBlob: async (mongoId, passkey) => {
     const headers = {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...({}),
     };
     const res = await fetchWithTimeout(
       `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,

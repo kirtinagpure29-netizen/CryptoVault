@@ -20,7 +20,73 @@ const clientDistPath = path.resolve(__dirname, '..', 'client', 'dist');
 const PORT = process.env.PORT || 3000;
 const app = express();
 
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+const AUTH_COOKIE_NAME = 'cv_session';
+const AUTH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
+
+function parseCookies(req) {
+  const out = {};
+  const raw = req.headers?.cookie || '';
+  raw.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx <= 0) return;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  });
+  return out;
+}
+
+function isHttpsRequest(req) {
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim();
+  return Boolean(req.secure || proto === 'https' || process.env.NODE_ENV === 'production');
+}
+
+function setAuthCookie(res, req, token) {
+  const parts = [
+    `${AUTH_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${AUTH_COOKIE_MAX_AGE}`,
+  ];
+  if (isHttpsRequest(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearAuthCookie(res, req) {
+  const parts = [
+    `${AUTH_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (isHttpsRequest(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (isHttpsRequest(req)) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; frame-src 'self' blob:; object-src 'self' blob:; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+  );
+  next();
+});
 app.use(express.json({ limit: '15mb' }));
 
 const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -201,7 +267,9 @@ const issueAndEmailOtp = async (email) => {
 const requireAuth = async (req, res, next) => {
   try {
     const header = req.headers.authorization || '';
-    const rawToken = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const bearerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+    const cookieToken = parseCookies(req)[AUTH_COOKIE_NAME] || '';
+    const rawToken = cookieToken || bearerToken;
     const session = rawToken ? await Session.findOne({ tokenHash: sha256Hex(rawToken) }) : null;
     const user = session ? await User.findOne({ id: session.userId }) : null;
     if (!session || !user) return res.status(401).json({ error: 'Authentication required.' });
@@ -294,6 +362,7 @@ app.post('/api/auth/verify-email', async (req, res) => {
 
   const token = await issueSession(user, req);
   recordActivity(user.id, 'Email verified via OTP', 'Authentication', 'Success', req);
+  setAuthCookie(res, req, token);
   res.json({ token, user: sanitizeUser(user) });
 });
 
@@ -333,6 +402,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const token = await issueSession(user, req);
   recordActivity(user.id, 'Signed in to CryptoVault', 'Authentication', 'Success', req);
+  setAuthCookie(res, req, token);
   res.json({ token, user: sanitizeUser(user) });
 });
 
@@ -407,6 +477,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
   res.json({ message: 'Password updated.' });
 });
 app.post('/api/auth/logout', requireAuth, async (req, res) => {
+  clearAuthCookie(res, req);
   await Session.deleteOne({ tokenHash: req.authSession.tokenHash });
   res.json({ message: 'Signed out.' });
 });
@@ -492,6 +563,7 @@ app.put('/api/settings/password', requireAuth, async (req, res) => {
 });
 
 app.delete('/api/account', requireAuth, async (req, res) => {
+  clearAuthCookie(res, req);
   const userId = req.authUser.id;
   await Promise.all([
     User.deleteOne({ id: userId }),

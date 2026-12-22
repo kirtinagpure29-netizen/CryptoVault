@@ -20,21 +20,22 @@ function getMasterSecret() {
     process.env.FILE_WRAP_SECRET ||
     process.env.SHARE_UNLOCK_SECRET ||
     process.env.JWT_SECRET ||
-    'cryptovault-passkey-vault-key'
+    (process.env.NODE_ENV === 'production' ? '' : 'cryptovault-passkey-vault-key')
   );
 }
 
+function assertMasterSecret() { const s = getMasterSecret(); if (!s) throw new Error('PASSKEY_VAULT_SECRET or SHARE_UNLOCK_SECRET must be set in production.'); return s; }
 function getEncryptionKey() {
   return crypto
     .createHash('sha256')
-    .update(`passkey-vault-enc:${getMasterSecret()}`)
+    .update(`passkey-vault-enc:${assertMasterSecret()}`)
     .digest();
 }
 
 function getSigningKey() {
   return crypto
     .createHash('sha256')
-    .update(`passkey-vault-sign:${getMasterSecret()}`)
+    .update(`passkey-vault-sign:${assertMasterSecret()}`)
     .digest();
 }
 
