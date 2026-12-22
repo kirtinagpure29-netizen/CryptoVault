@@ -14,7 +14,6 @@ import {
   ZoomOut,
   FileText,
   Archive,
-  CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
 import {
@@ -71,25 +70,50 @@ export default function FilePreviewPage({ file, onNavigate }) {
   const [textContent, setTextContent] = useState('');
   const [previewError, setPreviewError] = useState('');
 
+  // State for raw encrypted ciphertext preview
+  const [cipherLoading, setCipherLoading] = useState(false);
+  const [cipherPreview, setCipherPreview] = useState(null);
+  const [cipherFormat, setCipherFormat] = useState('raw'); // 'raw' | 'base64' | 'hex'
+
   const isTampered = currentFile.integrityStatus === 'Tamper Alert';
 
-  // Reset and clean up object URL when file changes or component unmounts
   useEffect(() => {
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
+  // Reset & automatically fetch raw encrypted ciphertext when opening Preview
   useEffect(() => {
     setUnlocked(false);
     setPasskey('');
     setZoom(1);
     setTextContent('');
     setPreviewError('');
+    setCipherPreview(null);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return '';
     });
+
+    let cancelled = false;
+    if (currentFile.mongoId) {
+      setCipherLoading(true);
+      fileApi
+        .getEncryptedPreview(currentFile.mongoId)
+        .then((data) => {
+          if (!cancelled) setCipherPreview(data);
+        })
+        .catch(() => {
+          if (!cancelled) setCipherPreview(null);
+        })
+        .finally(() => {
+          if (!cancelled) setCipherLoading(false);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [currentFile.id, currentFile.mongoId]);
 
   const handleUnlockPreview = async (e) => {
@@ -100,7 +124,10 @@ export default function FilePreviewPage({ file, onNavigate }) {
     setUnlocking(true);
     try {
       if (currentFile.mongoId) {
-        const { blob, contentType } = await fileApi.previewFileBlob(currentFile.mongoId);
+        const { blob, contentType } = await fileApi.decryptPreviewBlob(
+          currentFile.mongoId,
+          passkey
+        );
         const mime = inferMimeType(currentFile.name, contentType);
         setPreviewMime(mime);
 
@@ -117,7 +144,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
       }
       setUnlocked(true);
     } catch (err) {
-      setPreviewError(err.message || 'Failed to decrypt and load file preview.');
+      setPreviewError(err.message || 'Failed to unlock and load file preview.');
     } finally {
       setUnlocking(false);
     }
@@ -133,14 +160,6 @@ export default function FilePreviewPage({ file, onNavigate }) {
     setPasskey('');
     setZoom(1);
   };
-
-  const verificationSteps = [
-    { label: '1. Blockchain Integrity Root Match', ok: !isTampered },
-    { label: `2. AIRP Fragment Verification (${currentFile.fragments} chunks)`, ok: !isTampered },
-    { label: '3. PBKDF2 Decrypt User Share', ok: unlocked },
-    { label: '4. User Share XOR System Share', ok: unlocked },
-    { label: '5. AES-256-GCM In-Memory Decrypt', ok: unlocked },
-  ];
 
   const renderDecryptedContent = () => {
     const isImage =
@@ -191,7 +210,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
               <FileText size={18} color="#3B82F6" />
               <h3 style={{ fontSize: '0.95rem' }}>{currentFile.name}</h3>
             </div>
-            <Badge variant="cyan">Decrypted In-Memory</Badge>
+            <Badge variant="cyan">Temporary Preview</Badge>
           </div>
           <pre className="text-xs leading-relaxed whitespace-pre-wrap break-words font-mono p-3 rounded-lg bg-black/20">
             {textContent}
@@ -208,7 +227,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
             <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name} — Archive Ready</h3>
           </div>
           <p style={{ fontSize: '0.84rem', marginBottom: '16px' }}>
-            Archive decrypted in memory. Use Download below to save the file locally.
+            Archive unlocked for preview. Use Download below to save the file locally.
           </p>
           <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
             <Download size={16} />
@@ -225,7 +244,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
             <FileText size={22} color="#3B82F6" />
             <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name}</h3>
           </div>
-          <Badge variant="cyan">Decrypted In-Memory</Badge>
+          <Badge variant="cyan">Temporary Preview</Badge>
         </div>
         <p style={{ fontSize: '0.85rem', marginBottom: '16px' }}>
           This file format cannot be rendered inline in the browser. Use Download to open it locally.
@@ -238,11 +257,18 @@ export default function FilePreviewPage({ file, onNavigate }) {
     );
   };
 
+  const displayedCiphertext =
+    cipherFormat === 'base64'
+      ? cipherPreview?.base64Snippet
+      : cipherFormat === 'hex'
+      ? cipherPreview?.hexSnippet
+      : cipherPreview?.rawSymbols;
+
   return (
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
         title={`File Preview · ${currentFile.name}`}
-        subtitle={`CryptoVault ID: ${currentFile.id} · Version ${currentFile.version} · Zero-plaintext preview`}
+        subtitle={`CryptoVault ID: ${currentFile.id} · Version ${currentFile.version}`}
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('files')}>
@@ -268,7 +294,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Badge variant={unlocked ? 'cyan' : isTampered ? 'pink' : 'purple'}>
                 {unlocked ? <Unlock size={13} /> : <Lock size={13} />}
-                {unlocked ? 'Decrypted Preview Active' : isTampered ? 'Blocked · Tamper Alert' : 'Encrypted Ciphertext Locked'}
+                {unlocked ? 'Preview Active' : isTampered ? 'Blocked · Tamper Alert' : 'Encrypted File'}
               </Badge>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                 {currentFile.category}
@@ -310,42 +336,85 @@ export default function FilePreviewPage({ file, onNavigate }) {
 
           <div className="fm-preview-stage">
             {unlocking ? (
-              <Loader label="Verifying AIRP fragments & reconstructing file preview..." />
+              <Loader label="Verifying passkey & preparing temporary preview..." />
             ) : unlocked ? (
               renderDecryptedContent()
-            ) : (
+            ) : isTampered ? (
               <div className="fm-locked-box">
                 <div className="fm-locked-icon">
-                  {isTampered ? <ShieldAlert size={30} color="#EF4444" /> : <Lock size={28} />}
+                  <ShieldAlert size={30} color="#EF4444" />
                 </div>
                 <h3 style={{ fontSize: '1.15rem', marginBottom: '8px' }}>
-                  {isTampered ? 'Decryption Blocked by AIRP' : 'Encrypted File Locked'}
+                  Preview Blocked
                 </h3>
                 <p style={{ fontSize: '0.87rem', marginBottom: '14px' }}>
-                  {isTampered
-                    ? `Fragment ${currentFile.corruptedFragment || 'mismatch'} failed SHA-256 verification. Run AIRP recovery in File Details before previewing.`
-                    : 'Enter your personal passkey on the right to decrypt and preview this file safely in memory.'}
+                  File integrity check failed. Run recovery in File Details before previewing.
                 </p>
-                {isTampered && (
-                  <Button variant="primary" onClick={() => onNavigate?.('file-details')}>
-                    <ShieldCheck size={17} />
-                    Inspect & Recover in Details
-                  </Button>
-                )}
+                <Button variant="primary" onClick={() => onNavigate?.('file-details')}>
+                  <ShieldCheck size={17} />
+                  Inspect & Recover in Details
+                </Button>
+              </div>
+            ) : cipherLoading ? (
+              <Loader label="Loading stored encrypted content..." />
+            ) : (
+              <div className="w-full h-full flex flex-col justify-between p-4 gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Lock size={18} color="#A855F7" />
+                    <span className="text-sm font-semibold">
+                      Stored Encrypted Content ({cipherPreview?.algorithm || 'AES-256-GCM'})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {[
+                      { id: 'raw', label: 'Unreadable Text' },
+                      { id: 'base64', label: 'Base64' },
+                      { id: 'hex', label: 'Hex' },
+                    ].map((fmt) => (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => setCipherFormat(fmt.id)}
+                        className={`px-2.5 py-1 rounded text-xs cursor-pointer border ${
+                          cipherFormat === fmt.id
+                            ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                            : 'bg-black/20 border-white/10 text-gray-400'
+                        }`}
+                      >
+                        {fmt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <pre className="w-full flex-1 min-h-[240px] max-h-[320px] overflow-auto p-4 rounded-lg bg-black/40 border border-purple-500/30 font-mono text-xs text-purple-200 whitespace-pre-wrap break-all leading-relaxed">
+                  {displayedCiphertext ||
+                    '¥9@#kL!m$7vP&2xQz8^R*4wN+1bC... (Encrypted file content cannot be read without your passkey)'}
+                </pre>
+
+                <div className="flex items-center justify-between text-xs text-[#9CA3AF]">
+                  <span>
+                    {cipherPreview
+                      ? `Showing encrypted preview (${cipherPreview.totalEncryptedBytes} encrypted bytes stored on server).`
+                      : 'Raw file cannot be read without your passkey.'}
+                  </span>
+                  <span>Enter passkey on the right to preview →</span>
+                </div>
               </div>
             )}
           </div>
         </Card>
 
-        {/* Right: Passkey Unlock & Verification Gate */}
+        {/* Right: Passkey Unlock */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
               <KeyRound size={20} color="#3B82F6" />
-              <h3 style={{ fontSize: '1.05rem' }}>Unlock In-Memory Preview</h3>
+              <h3 style={{ fontSize: '1.05rem' }}>Unlock Preview</h3>
             </div>
             <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
-              Decryption runs only after verifying fragment integrity against the file record.
+              Enter your personal passkey to temporarily view this file. The stored file remains encrypted in the vault.
             </p>
 
             <form onSubmit={handleUnlockPreview}>
@@ -356,7 +425,10 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 placeholder="Enter passkey (min. 8 chars)..."
                 value={passkey}
                 disabled={isTampered || unlocking || unlocked}
-                onChange={(e) => setPasskey(e.target.value)}
+                onChange={(e) => {
+                  setPasskey(e.target.value);
+                  if (previewError) setPreviewError('');
+                }}
                 rightElement={
                   <button
                     type="button"
@@ -384,30 +456,9 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 style={{ width: '100%', marginTop: '16px' }}
               >
                 <Unlock size={17} />
-                {unlocked ? 'Preview Unlocked' : 'Verify & Unlock Preview'}
+                {unlocked ? 'Preview Unlocked' : 'Unlock & Preview'}
               </Button>
             </form>
-          </Card>
-
-          <Card>
-            <h3 style={{ fontSize: '1.05rem', marginBottom: '6px' }}>Security Gate Checklist</h3>
-            <p style={{ fontSize: '0.82rem' }}>Live status of decryption preconditions:</p>
-
-            <div className="fm-verify-list">
-              {verificationSteps.map((step) => (
-                <div
-                  key={step.label}
-                  className={`fm-verify-item ${step.ok ? 'verified' : ''}`}
-                >
-                  <span>{step.label}</span>
-                  {step.ok ? (
-                    <CheckCircle2 size={16} color="#10B981" />
-                  ) : (
-                    <Lock size={15} color="#9CA3AF" />
-                  )}
-                </div>
-              ))}
-            </div>
           </Card>
         </div>
       </div>

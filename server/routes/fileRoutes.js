@@ -6,9 +6,19 @@ import File from '../models/File.js';
 import { syncUploadedFileToMember4 } from '../member4.js';
 import {
   deleteStoredFile,
+  readStoredFileBuffer,
   saveBufferToGridFS,
   streamStoredFileToResponse,
 } from '../utils/storage.js';
+import {
+  buildCiphertextPreview,
+  decryptWithDek,
+  encryptWithDek,
+  generateFileDek,
+  unwrapDekWithPasskey,
+  wrapDekForServer,
+  wrapDekWithPasskey,
+} from '../utils/fileCrypto.js';
 
 const router = express.Router();
 
@@ -39,6 +49,7 @@ const formatFileDoc = (doc) => ({
   driveFileId: doc.driveFileId || doc.storageKey || 'gridfs',
   integrityRoot: doc.integrityRoot || '0xpending',
   txHash: doc.txHash || '0xpending',
+  isEncrypted: Boolean(doc.isEncrypted),
   uploadedAt: doc.createdAt
     ? new Date(doc.createdAt).toISOString().replace('T', ' ').slice(0, 16)
     : 'Just now',
@@ -48,24 +59,37 @@ const ownerFilter = (req) => ({
   $or: [{ ownerId: req.authUser.id }, { ownerEmail: req.authUser.email }],
 });
 
-// Upload a file + compute real SHA-256 integrity root + save payload to MongoDB GridFS
+// Upload a file + encrypt payload with AES-256-GCM before saving to MongoDB GridFS
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'Please select a file.' });
     }
 
-    const fileBuffer = req.file.buffer;
-    const sha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const uploadPasskey =
+      req.body?.passkey || req.body?.password || req.body?.encryptionKey || '';
+
+    if (!uploadPasskey || String(uploadPasskey).length < 8) {
+      return res.status(400).json({ error: 'Encryption passkey (min 8 characters) is required.' });
+    }
+
+    const plainBuffer = req.file.buffer;
+    const dek = generateFileDek();
+    const encryptedBuffer = encryptWithDek(plainBuffer, dek);
+    const wrappedOwnerDek = wrapDekWithPasskey(dek, uploadPasskey);
+    const wrappedShareDek = wrapDekForServer(dek);
+
+    const sha256 = crypto.createHash('sha256').update(plainBuffer).digest('hex');
     const integrityRoot = `0x${sha256.slice(0, 8)}...${sha256.slice(-6)}`;
     const txHash = `0x${crypto.randomBytes(16).toString('hex').slice(0, 8)}...${crypto.randomBytes(4).toString('hex')}`;
-    const storedName = `${crypto.randomUUID()}${path.extname(req.file.originalname)}`;
+    const storedName = `${crypto.randomUUID()}${path.extname(req.file.originalname)}.enc`;
     const vaultFileId = `CV-${crypto.randomInt(1000, 9999)}`;
 
+    // Store ONLY encrypted ciphertext in GridFS
     const gridFsId = await saveBufferToGridFS(
-      fileBuffer,
-      req.file.originalname,
-      req.file.mimetype || 'application/octet-stream',
+      encryptedBuffer,
+      `${req.file.originalname}.enc`,
+      'application/octet-stream',
       { vaultFileId, ownerId: req.authUser.id }
     );
 
@@ -79,7 +103,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       mimeType: req.file.mimetype || 'application/octet-stream',
       category: detectCategory(req.file.originalname, req.file.mimetype),
       size: req.file.size,
-      encryptedSize: Math.round(req.file.size * 1.03),
+      encryptedSize: encryptedBuffer.length,
       fragments,
       version: 'v1.0',
       recoveryEnabled,
@@ -93,20 +117,21 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       storageKey: storedName,
       gridFsId,
       storageProvider: 'gridfs',
+      isEncrypted: true,
+      encryptionAlgorithm: 'AES-256-GCM',
+      wrappedOwnerDek,
+      wrappedShareDek,
     });
-
-    const uploadPasskey =
-      req.body?.passkey || req.body?.password || req.body?.encryptionKey || '';
 
     await syncUploadedFileToMember4({
       fileDoc: savedFile,
-      rawBuffer: fileBuffer,
+      rawBuffer: plainBuffer,
       passkey: uploadPasskey,
       user: req.authUser,
     });
 
     res.status(201).json({
-      message: 'File uploaded and saved to MongoDB.',
+      message: 'File encrypted (AES-256-GCM) and saved to MongoDB.',
       file: formatFileDoc(savedFile),
     });
   } catch (error) {
@@ -124,7 +149,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Update AIRP recovery in bulk (for Select Manually & Select All)
+// Update AIRP recovery in bulk
 router.patch('/bulk-recovery', async (req, res) => {
   try {
     const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
@@ -158,15 +183,94 @@ router.patch('/:id/airp', async (req, res) => {
   }
 });
 
-// Download a file
+// Return unreadable ciphertext preview (no passkey needed)
+router.get('/:id/encrypted-preview', async (req, res) => {
+  try {
+    const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
+    if (!file) return res.status(404).json({ error: 'File not found.' });
+
+    const storedBuffer = await readStoredFileBuffer(file);
+    if (!storedBuffer) {
+      return res.status(404).json({ error: 'Stored file is missing on server.' });
+    }
+
+    const preview = buildCiphertextPreview(storedBuffer, 480);
+    res.json({
+      fileName: file.originalName,
+      isEncrypted: Boolean(file.isEncrypted),
+      algorithm: file.encryptionAlgorithm || 'AES-256-GCM',
+      ...preview,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Could not load encrypted preview.' });
+  }
+});
+
+// Decrypt and preview file using owner's passkey
+router.post('/:id/decrypt-preview', async (req, res) => {
+  try {
+    const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
+    if (!file) return res.status(404).json({ error: 'File not found.' });
+
+    const passkey = req.body?.passkey || '';
+    if (!passkey || String(passkey).length < 8) {
+      return res.status(400).json({ error: 'Valid passkey (min 8 characters) is required.' });
+    }
+
+    const storedBuffer = await readStoredFileBuffer(file);
+    if (!storedBuffer) {
+      return res.status(404).json({ error: 'Stored file is missing on server.' });
+    }
+
+    let outputBuffer = storedBuffer;
+    if (file.isEncrypted) {
+      try {
+        const dek = unwrapDekWithPasskey(file.wrappedOwnerDek, passkey);
+        outputBuffer = decryptWithDek(storedBuffer, dek);
+      } catch {
+        return res.status(401).json({ error: 'Invalid passkey. AES-256-GCM decryption failed.' });
+      }
+    }
+
+    res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+    res.send(outputBuffer);
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Decryption failed.' });
+  }
+});
+
+// Download a file (requires valid passkey for encrypted files; streams raw .enc if ?raw=true)
 router.get('/:id/download', async (req, res) => {
   try {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
 
+    if (file.isEncrypted && String(req.query?.raw) !== 'true') {
+      const passkey = req.headers['x-file-passkey'] || req.query?.passkey || '';
+      if (!passkey || String(passkey).length < 8) {
+        return res.status(401).json({ error: 'Passkey is required to decrypt and download this file.' });
+      }
+
+      const storedBuffer = await readStoredFileBuffer(file);
+      if (!storedBuffer) {
+        return res.status(404).json({ error: 'Stored file is missing on server.' });
+      }
+
+      try {
+        const dek = unwrapDekWithPasskey(file.wrappedOwnerDek, passkey);
+        const plainBuffer = decryptWithDek(storedBuffer, dek);
+        res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
+        return res.send(plainBuffer);
+      } catch {
+        return res.status(401).json({ error: 'Invalid passkey. AES-256-GCM decryption failed.' });
+      }
+    }
+
     const streamed = await streamStoredFileToResponse(file, res, {
       disposition: 'attachment',
-      fileName: file.originalName,
+      fileName: file.isEncrypted ? `${file.originalName}.enc` : file.originalName,
     });
     if (!streamed) {
       return res.status(404).json({ error: 'Stored file is missing on server.' });

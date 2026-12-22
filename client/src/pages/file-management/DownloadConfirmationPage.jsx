@@ -12,6 +12,7 @@ import {
   Layers,
   Info,
   Lock,
+  AlertCircle,
 } from 'lucide-react';
 import {
   AppLayout,
@@ -64,6 +65,7 @@ export default function DownloadConfirmationPage({
   const [downloading, setDownloading] = useState(false);
   const [stageIndex, setStageIndex] = useState(-1);
   const [completed, setCompleted] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
 
   const isTampered = currentFile.integrityStatus === 'Tamper Alert';
   const blockedByNoRecovery = isTampered && !currentFile.recoveryEnabled;
@@ -73,29 +75,37 @@ export default function DownloadConfirmationPage({
     e.preventDefault();
     if (!canStartDownload) return;
 
+    setDownloadError('');
     setDownloading(true);
     setCompleted(false);
 
-    for (let i = 0; i < DOWNLOAD_STAGES.length; i++) {
-      setStageIndex(i);
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    if (currentFile.mongoId) {
-      await fileApi.downloadFile(currentFile.mongoId, currentFile.name);
-    }
+    try {
+      for (let i = 0; i < DOWNLOAD_STAGES.length; i++) {
+        setStageIndex(i);
+        await new Promise((r) => setTimeout(r, 400));
+      }
 
-    // If file had a Tamper Alert and AIRP recovery was ON, mark it recovered & verified
-    if (isTampered && currentFile.recoveryEnabled) {
-      onUpdateFile?.({
-        ...currentFile,
-        integrityStatus: 'Verified',
-        corruptedFragment: null,
-      });
-    }
+      if (currentFile.mongoId) {
+        await fileApi.downloadFile(currentFile.mongoId, currentFile.name, passkey);
+      }
 
-    setStageIndex(DOWNLOAD_STAGES.length);
-    setDownloading(false);
-    setCompleted(true);
+      // If file had a Tamper Alert and AIRP recovery was ON, mark it recovered & verified
+      if (isTampered && currentFile.recoveryEnabled) {
+        onUpdateFile?.({
+          ...currentFile,
+          integrityStatus: 'Verified',
+          corruptedFragment: null,
+        });
+      }
+
+      setStageIndex(DOWNLOAD_STAGES.length);
+      setCompleted(true);
+    } catch (err) {
+      setDownloadError(err.message || 'Invalid passkey or AES-256-GCM decryption failed.');
+      setStageIndex(-1);
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (
@@ -224,7 +234,10 @@ export default function DownloadConfirmationPage({
                 placeholder="Enter passkey to decrypt..."
                 value={passkey}
                 disabled={downloading || blockedByNoRecovery}
-                onChange={(e) => setPasskey(e.target.value)}
+                onChange={(e) => {
+                  setPasskey(e.target.value);
+                  if (downloadError) setDownloadError('');
+                }}
                 rightElement={
                   <button
                     type="button"
@@ -236,6 +249,23 @@ export default function DownloadConfirmationPage({
                   </button>
                 }
               />
+
+              {downloadError && (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    color: '#EF4444',
+                    fontSize: '0.82rem',
+                    fontWeight: 500,
+                  }}
+                >
+                  <AlertCircle size={15} />
+                  <span>{downloadError}</span>
+                </div>
+              )}
 
               <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
                 <Button

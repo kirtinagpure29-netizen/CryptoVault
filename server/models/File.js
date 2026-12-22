@@ -93,6 +93,22 @@ const fileSchema = new mongoose.Schema(
       enum: ['local', 'cloud', 'gridfs'],
       default: 'gridfs',
     },
+    isEncrypted: {
+      type: Boolean,
+      default: false,
+    },
+    encryptionAlgorithm: {
+      type: String,
+      default: 'AES-256-GCM',
+    },
+    wrappedOwnerDek: {
+      type: String,
+      default: '',
+    },
+    wrappedShareDek: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true }
 );

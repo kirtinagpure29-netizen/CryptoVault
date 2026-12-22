@@ -159,14 +159,20 @@ export const fileApi = {
   deleteFile: (mongoId) =>
     request(`/api/files/${encodeURIComponent(mongoId)}`, { method: 'DELETE' }),
 
-  downloadFile: async (mongoId, fileName) => {
+  downloadFile: async (mongoId, fileName, passkey = '') => {
     const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+    if (passkey) {
+      headers['x-file-passkey'] = passkey;
+    }
     const res = await fetchWithTimeout(
       `/api/files/${encodeURIComponent(mongoId)}/download`,
       { headers },
       90000
     );
-    if (!res.ok) throw new Error('Download failed');
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Download failed');
+    }
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -178,16 +184,52 @@ export const fileApi = {
     window.URL.revokeObjectURL(url);
   },
 
-  previewFileBlob: async (mongoId) => {
-    const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  getEncryptedPreview: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}/encrypted-preview`),
+
+  decryptPreviewBlob: async (mongoId, passkey) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    };
     const res = await fetchWithTimeout(
-      `/api/files/${encodeURIComponent(mongoId)}/download`,
-      { headers },
+      `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ passkey }),
+      },
       90000
     );
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || 'Could not load file preview');
+      throw new Error(errData.error || 'Could not decrypt and load file preview');
+    }
+    const blob = await res.blob();
+    const contentType = res.headers.get('content-type') || blob.type || '';
+    return { blob, contentType };
+  },
+
+  getEncryptedPreview: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}/encrypted-preview`),
+
+  decryptPreviewBlob: async (mongoId, passkey) => {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+    };
+    const res = await fetchWithTimeout(
+      `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ passkey }),
+      },
+      90000
+    );
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Could not decrypt and load file preview');
     }
     const blob = await res.blob();
     const contentType = res.headers.get('content-type') || blob.type || '';

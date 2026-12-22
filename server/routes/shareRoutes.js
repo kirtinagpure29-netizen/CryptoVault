@@ -8,6 +8,11 @@ import {
   replaceStoredFileBuffer,
   streamStoredFileToResponse,
 } from '../utils/storage.js';
+import {
+  decryptWithDek,
+  encryptWithDek,
+  unwrapDekForServer,
+} from '../utils/fileCrypto.js';
 
 const editUpload = multer({
   storage: multer.memoryStorage(),
@@ -327,6 +332,23 @@ const assertRecipientAccess = async (share, req, requiredAction = 'view') => {
   }
 
   return { ok: true, perms };
+};
+
+const readDecryptedShareBuffer = async (file) => {
+  const storedBuffer = await readStoredFileBuffer(file);
+  if (!storedBuffer) return null;
+  if (!file.isEncrypted) return storedBuffer;
+  const dek = unwrapDekForServer(file.wrappedShareDek);
+  return decryptWithDek(storedBuffer, dek);
+};
+
+const writeEncryptedShareBuffer = async (file, plainBuffer, mimeType) => {
+  if (!file.isEncrypted) {
+    return replaceStoredFileBuffer(file, plainBuffer, mimeType);
+  }
+  const dek = unwrapDekForServer(file.wrappedShareDek);
+  const encryptedBuffer = encryptWithDek(plainBuffer, dek);
+  return replaceStoredFileBuffer(file, encryptedBuffer, 'application/octet-stream');
 };
 
 const updateFileAfterEdit = async (file, buffer, newSize) => {
@@ -809,7 +831,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const buffer = await readStoredFileBuffer(file);
+    const buffer = await readDecryptedShareBuffer(file);
     if (!buffer) {
       return res.status(404).json({ error: 'File payload missing on server.' });
     }
@@ -879,11 +901,18 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const streamed = await streamStoredFileToResponse(file, res, {
-      disposition: 'inline',
-      fileName: file.originalName,
-    });
-    if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+    if (file.isEncrypted) {
+  const plainBuffer = await readDecryptedShareBuffer(file);
+  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+  return res.send(plainBuffer);
+}
+const streamed = await streamStoredFileToResponse(file, res, {
+  disposition: 'inline',
+  fileName: file.originalName,
+});
+if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
   });
 
   // 13. Download shared file (requires Download permission)
@@ -897,12 +926,19 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     const file = await File.findOne({ _id: share.fileMongoId }).lean();
     if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const streamed = await streamStoredFileToResponse(file, res, {
-      disposition: 'attachment',
-      fileName: file.originalName,
-    });
-    if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
-
+    if (file.isEncrypted) {
+  const plainBuffer = await readDecryptedShareBuffer(file);
+  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
+  res.send(plainBuffer);
+} else {
+  const streamed = await streamStoredFileToResponse(file, res, {
+    disposition: 'attachment',
+    fileName: file.originalName,
+  });
+  if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+}
     share.downloadsCount = (share.downloadsCount || 0) + 1;
     await share.save();
 
@@ -933,8 +969,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     if (!file) return res.status(404).json({ error: 'Original file no longer exists.' });
 
     const buffer = Buffer.from(content, 'utf8');
-    await replaceStoredFileBuffer(file, buffer, file.mimeType);
-
+    await writeEncryptedShareBuffer(file, buffer, file.mimeType);
     const { nextVersion } = await updateFileAfterEdit(file, buffer, buffer.length);
     const updatedShare = await Share.findOne({ id: share.id });
 
@@ -975,8 +1010,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
       }
 
       const buffer = req.file.buffer;
-      await replaceStoredFileBuffer(file, buffer, req.file.mimetype || file.mimeType);
-
+      await writeEncryptedShareBuffer(file, buffer, req.file.mimetype || file.mimeType);  
+      
       const { nextVersion } = await updateFileAfterEdit(file, buffer, req.file.size);
       const updatedShare = await Share.findOne({ id: share.id });
 
