@@ -37,6 +37,7 @@ const PAGE_META = {
   'blockchain-history': { hub: 'Security & Audit', title: 'Verification Ledger' },
   'security-logs': { hub: 'Security & Audit', title: 'Security Logs' },
   'version-recovery': { hub: 'Security & Audit', title: 'Version Recovery' },
+  'passkey-vault': { hub: 'Workspace', title: 'Passkey Vault' },
   profile: { hub: 'Account', title: 'Profile' },
   settings: { hub: 'Account', title: 'Settings' },
 };

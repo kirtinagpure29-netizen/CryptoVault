@@ -1,4 +1,6 @@
 ﻿import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import { User } from '../models/User.js';
 import { PasskeyVaultEntry, PasskeyVaultOtp } from '../models/PasskeyVault.js';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -125,7 +127,54 @@ function verifyUnlockToken(token, expectedUserId) {
 }
 
 function getUserId(req) {
-  return String(req.user?.id || req.user?._id || '');
+  return String(
+    req.user?.id ||
+      req.user?._id ||
+      req.currentUser?.id ||
+      req.currentUser?._id ||
+      req.authUser?.id ||
+      req.authUser?._id ||
+      req.auth?.userId ||
+      req.auth?.id ||
+      req.session?.userId ||
+      req.userId ||
+      ''
+  );
+}
+
+async function resolveUserInfo(req) {
+  const userId = getUserId(req);
+  const directEmail = String(
+    req.user?.email || req.currentUser?.email || req.authUser?.email || req.auth?.email || ''
+  )
+    .trim()
+    .toLowerCase();
+
+  if (userId && directEmail) {
+    return { userId, email: directEmail };
+  }
+
+  if (userId) {
+    const byCustomId = await User.findOne({ id: userId }).select('id email').lean().catch(() => null);
+    if (byCustomId?.email) {
+      return {
+        userId: String(byCustomId.id || byCustomId._id || userId),
+        email: String(byCustomId.email).trim().toLowerCase(),
+      };
+    }
+
+    if (mongoose.Types.ObjectId.isValid(userId)) {
+      const byObjectId = await User.findById(userId).select('id email').lean().catch(() => null);
+      if (byObjectId?.email) {
+        return {
+          userId: String(byObjectId.id || byObjectId._id || userId),
+          email: String(byObjectId.email).trim().toLowerCase(),
+        };
+      }
+    }
+  }
+
+  return { userId, email: directEmail };
 }
 
 function maskEmail(email) {
@@ -153,35 +202,37 @@ function formatEntry(doc) {
 }
 
 export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordActivity) {
-  const log = async (req, action, detail) => {
+  const log = async (req, userId, action, detail) => {
     try {
-      await recordActivity?.(getUserId(req), action, detail, req);
+      await recordActivity?.(userId, action, detail, req);
     } catch {
       // Never block vault flows on audit logging
     }
   };
 
-  const requireVaultUnlock = (req, res, next) => {
+  const requireVaultUnlock = async (req, res, next) => {
+    const { userId } = await resolveUserInfo(req);
     const token = req.headers['x-vault-unlock-token'];
-    const payload = verifyUnlockToken(token, getUserId(req));
+    const payload = verifyUnlockToken(token, userId);
     if (!payload) {
       return res.status(403).json({
         error: 'Passkey Vault is locked. Please verify an email OTP to unlock.',
         code: 'VAULT_LOCKED',
       });
     }
+    req.vaultUserId = userId;
     req.vaultUnlockExpiresAt = payload.exp;
     return next();
   };
 
   app.get('/api/passkey-vault/status', requireAuth, async (req, res) => {
     try {
-      const userId = getUserId(req);
+      const { userId, email } = await resolveUserInfo(req);
       const token = req.headers['x-vault-unlock-token'];
       const payload = verifyUnlockToken(token, userId);
       const [entryCount, otpRecord] = await Promise.all([
-        PasskeyVaultEntry.countDocuments({ userId }),
-        PasskeyVaultOtp.findOne({ userId }).lean(),
+        userId ? PasskeyVaultEntry.countDocuments({ userId }) : 0,
+        userId ? PasskeyVaultOtp.findOne({ userId }).lean() : null,
       ]);
 
       let cooldownSeconds = 0;
@@ -197,7 +248,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
         unlocked: Boolean(payload),
         expiresAt: payload?.exp || null,
         cooldownSeconds,
-        emailMasked: maskEmail(req.user?.email),
+        emailMasked: maskEmail(email),
       });
     } catch (err) {
       console.error('Passkey vault status error:', err);
@@ -207,10 +258,11 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
 
   app.post('/api/passkey-vault/send-otp', requireAuth, async (req, res) => {
     try {
-      const userId = getUserId(req);
-      const email = String(req.user?.email || '').trim().toLowerCase();
-      if (!email) {
-        return res.status(400).json({ error: 'No email address is linked to this account.' });
+      const { userId, email } = await resolveUserInfo(req);
+      if (!userId || !email) {
+        return res.status(400).json({
+          error: 'No email address is linked to this account.',
+        });
       }
 
       const existing = await PasskeyVaultOtp.findOne({ userId }).lean();
@@ -261,7 +313,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
         `,
       });
 
-      await log(req, 'VAULT_OTP_SENT', 'Sent OTP to unlock Passkey Vault');
+      await log(req, userId, 'VAULT_OTP_SENT', 'Sent OTP to unlock Passkey Vault');
       return res.json({
         sent: true,
         emailMasked: maskEmail(email),
@@ -276,7 +328,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
 
   app.post('/api/passkey-vault/verify-otp', requireAuth, async (req, res) => {
     try {
-      const userId = getUserId(req);
+      const { userId } = await resolveUserInfo(req);
       const code = String(req.body?.otp || '').replace(/\D/g, '').trim();
       if (code.length !== 6) {
         return res.status(400).json({ error: 'Enter the 6-digit OTP sent to your email.' });
@@ -313,7 +365,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
 
       await PasskeyVaultOtp.deleteOne({ userId });
       const { token, expiresAt } = signUnlockToken(userId);
-      await log(req, 'VAULT_UNLOCKED', 'Unlocked Passkey Vault via email OTP');
+      await log(req, userId, 'VAULT_UNLOCKED', 'Unlocked Passkey Vault via email OTP');
 
       return res.json({
         unlockToken: token,
@@ -327,13 +379,14 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
   });
 
   app.post('/api/passkey-vault/lock', requireAuth, async (req, res) => {
-    await log(req, 'VAULT_LOCKED', 'Locked Passkey Vault');
+    const { userId } = await resolveUserInfo(req);
+    await log(req, userId, 'VAULT_LOCKED', 'Locked Passkey Vault');
     return res.json({ locked: true });
   });
 
   app.get('/api/passkey-vault/entries', requireAuth, requireVaultUnlock, async (req, res) => {
     try {
-      const docs = await PasskeyVaultEntry.find({ userId: getUserId(req) })
+      const docs = await PasskeyVaultEntry.find({ userId: req.vaultUserId })
         .sort({ updatedAt: -1 })
         .lean();
       return res.json({
@@ -365,7 +418,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
       }
 
       const created = await PasskeyVaultEntry.create({
-        userId: getUserId(req),
+        userId: req.vaultUserId,
         fileId,
         fileName,
         label: label.slice(0, 120),
@@ -374,7 +427,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
         encryptedNotes: notes ? encryptField(notes) : null,
       });
 
-      await log(req, 'VAULT_ENTRY_ADDED', `Added passkey entry "${created.label}"`);
+      await log(req, req.vaultUserId, 'VAULT_ENTRY_ADDED', `Added passkey entry "${created.label}"`);
       return res.status(201).json({ entry: formatEntry(created) });
     } catch (err) {
       console.error('Passkey vault create error:', err);
@@ -384,8 +437,10 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
 
   app.put('/api/passkey-vault/entries/:id', requireAuth, requireVaultUnlock, async (req, res) => {
     try {
-      const userId = getUserId(req);
-      const doc = await PasskeyVaultEntry.findOne({ _id: req.params.id, userId });
+      const doc = await PasskeyVaultEntry.findOne({
+        _id: req.params.id,
+        userId: req.vaultUserId,
+      });
       if (!doc) {
         return res.status(404).json({ error: 'Saved passkey not found.' });
       }
@@ -413,7 +468,7 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
       }
 
       await doc.save();
-      await log(req, 'VAULT_ENTRY_UPDATED', `Updated passkey entry "${doc.label}"`);
+      await log(req, req.vaultUserId, 'VAULT_ENTRY_UPDATED', `Updated passkey entry "${doc.label}"`);
       return res.json({ entry: formatEntry(doc) });
     } catch (err) {
       console.error('Passkey vault update error:', err);
@@ -425,12 +480,12 @@ export function registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordAc
     try {
       const deleted = await PasskeyVaultEntry.findOneAndDelete({
         _id: req.params.id,
-        userId: getUserId(req),
+        userId: req.vaultUserId,
       });
       if (!deleted) {
         return res.status(404).json({ error: 'Saved passkey not found.' });
       }
-      await log(req, 'VAULT_ENTRY_DELETED', `Deleted passkey entry "${deleted.label}"`);
+      await log(req, req.vaultUserId, 'VAULT_ENTRY_DELETED', `Deleted passkey entry "${deleted.label}"`);
       return res.json({ deleted: true, id: String(deleted._id) });
     } catch (err) {
       console.error('Passkey vault delete error:', err);
