@@ -11,7 +11,6 @@ import {
   Layers,
   Eye,
   Info,
-  Download,
   Trash2,
   LayoutGrid,
   List,
@@ -147,7 +146,7 @@ export default function MyFilesPage({
         statusFilter === 'All' ||
         (statusFilter === 'Verified' && file.integrityStatus === 'Verified') ||
         (statusFilter === 'Tamper Alert' && file.integrityStatus === 'Tamper Alert') ||
-        (statusFilter === 'Protected' && file.recoveryEnabled);
+        (statusFilter === 'AIRP ON' && file.recoveryEnabled);
       return matchesSearch && matchesCategory && matchesStatus;
     });
   }, [files, searchQuery, categoryFilter, statusFilter]);
@@ -194,7 +193,7 @@ export default function MyFilesPage({
     },
     {
       key: 'recovery',
-      label: 'Recovery Protection',
+      label: 'AIRP Recovery',
       render: (row) => (
         <Badge variant={row.recoveryEnabled ? 'cyan' : 'purple'}>
           {row.recoveryEnabled ? 'Recovery ON' : 'Recovery OFF'}
@@ -239,10 +238,10 @@ export default function MyFilesPage({
           <button
             type="button"
             className="fm-icon-action"
-            title="Download & Decrypt"
+            title="Upload to Drive"
             onClick={() => openAction(row, 'download-confirm')}
           >
-            <Download size={15} color="#3B82F6" />
+            <UploadCloud size={15} color="#3B82F6" />
           </button>
           <button
             type="button"
@@ -261,7 +260,7 @@ export default function MyFilesPage({
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
         title="My Files / File Explorer"
-        subtitle="Manage AES-256-GCM encrypted files stored in encrypted vault storage with SHA-256 integrity verification."
+        subtitle="Manage AES-256-GCM encrypted files stored on Google Drive and verified via Ethereum Integrity Roots."
         actions={
           <Button variant="primary" onClick={() => onNavigate?.('upload')}>
             <UploadCloud size={17} />
@@ -308,7 +307,7 @@ export default function MyFilesPage({
 
         <Card className="fm-stat-card">
           <div>
-            <p style={{ fontSize: '0.8rem' }}>Recovery Protected</p>
+            <p style={{ fontSize: '0.8rem' }}>AIRP Protected</p>
             <h2 style={{ fontSize: '1.5rem', marginTop: '4px' }}>{vaultStats.airpCount}</h2>
           </div>
           <div className="fm-stat-icon">
@@ -341,7 +340,7 @@ export default function MyFilesPage({
               </button>
             ))}
 
-            {['All', 'Verified', 'Protected', 'Tamper Alert'].map((st) => (
+            {['All', 'Verified', 'AIRP ON', 'Tamper Alert'].map((st) => (
               <button
                 key={st}
                 type="button"
@@ -415,7 +414,7 @@ export default function MyFilesPage({
                       <strong style={{ color: 'var(--text-primary)' }}>{file.fragments} chunks</strong>
                     </div>
                     <div className="fm-grid-meta-row">
-                      <span>Recovery Protection</span>
+                      <span>AIRP Recovery</span>
                       <strong style={{ color: file.recoveryEnabled ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>
                         {file.recoveryEnabled ? 'ON' : 'OFF'}
                       </strong>
@@ -442,10 +441,10 @@ export default function MyFilesPage({
                       <button
                         type="button"
                         className="fm-icon-action"
-                        title="Download"
+                        title="Upload to Drive"
                         onClick={() => openAction(file, 'download-confirm')}
                       >
-                        <Download size={15} color="#3B82F6" />
+                        <UploadCloud size={15} color="#3B82F6" />
                       </button>
                       <button
                         type="button"

@@ -9,6 +9,9 @@ import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
 import { registerShareRoutes } from './routes/shareRoutes.js';
+import { registerDriveRoutes } from './routes/driveRoutes.js';
+// ...
+registerDriveRoutes(app, requireAuth);
 import { registerPasskeyVaultRoutes } from './routes/passkeyVaultRoutes.js';
 import { registerMember4Routes } from './member4.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';

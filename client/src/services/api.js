@@ -235,6 +235,11 @@ export const fileApi = {
     const contentType = res.headers.get('content-type') || blob.type || '';
     return { blob, contentType };
   },
+
+  uploadToDrive: (mongoId) =>
+  request(`/api/files/${encodeURIComponent(mongoId)}/upload-to-drive`, {
+    method: 'POST',
+  }),
 };
 
 export const shareApi = {
@@ -384,4 +389,10 @@ export const passkeyVaultApi = {
       method: 'DELETE',
       headers: { 'x-vault-unlock-token': unlockToken },
     }),
+};
+
+export const driveApi = {
+  getStatus: () => request('/api/drive/status'),
+  getAuthUrl: () => request('/api/drive/auth-url'),
+  disconnect: () => request('/api/drive/disconnect', { method: 'POST' }),
 };

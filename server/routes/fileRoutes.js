@@ -1,13 +1,15 @@
-import { savePasskeyVaultEntry } from './passkeyVaultRoutes.js';
-import express from 'express';
+﻿import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import File from '../models/File.js';
+import { User } from '../models/User.js';
 import { syncUploadedFileToMember4 } from '../member4.js';
+import { uploadEncryptedFileToDrive } from '../utils/driveService.js';
 import {
   deleteStoredFile,
   readStoredFileBuffer,
+  saveBufferLocally,
   saveBufferToGridFS,
   streamStoredFileToResponse,
 } from '../utils/storage.js';
@@ -48,6 +50,8 @@ const formatFileDoc = (doc) => ({
   integrityStatus: doc.integrityStatus || 'Verified',
   corruptedFragment: doc.corruptedFragment || null,
   driveFileId: doc.driveFileId || doc.storageKey || 'gridfs',
+  driveWebViewLink: doc.driveWebViewLink || '',
+  uploadedToDrive: Boolean(doc.uploadedToDrive),
   integrityRoot: doc.integrityRoot || '0xpending',
   txHash: doc.txHash || '0xpending',
   isEncrypted: Boolean(doc.isEncrypted),
@@ -60,7 +64,7 @@ const ownerFilter = (req) => ({
   $or: [{ ownerId: req.authUser.id }, { ownerEmail: req.authUser.email }],
 });
 
-// Upload a file + encrypt payload with AES-256-GCM before saving to MongoDB GridFS
+// Upload a file + encrypt with AES-256-GCM + save to local folder AND MongoDB GridFS
 router.post('/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) {
@@ -86,13 +90,16 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     const storedName = `${crypto.randomUUID()}${path.extname(req.file.originalname)}.enc`;
     const vaultFileId = `CV-${crypto.randomInt(1000, 9999)}`;
 
-    // Store ONLY encrypted ciphertext in GridFS
+    // 1. Save encrypted file in MongoDB GridFS
     const gridFsId = await saveBufferToGridFS(
       encryptedBuffer,
       `${req.file.originalname}.enc`,
       'application/octet-stream',
       { vaultFileId, ownerId: req.authUser.id }
     );
+
+    // 2. Also save encrypted .enc file in local server/uploads/ folder
+    saveBufferLocally(encryptedBuffer, storedName);
 
     const recoveryEnabled = String(req.body?.recoveryEnabled) === 'true';
     const fragments = Math.max(1, Number(req.body?.fragments) || Math.ceil(req.file.size / (256 * 1024)));
@@ -112,7 +119,9 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       corruptedFragment: null,
       integrityRoot,
       txHash,
-      driveFileId: `gridfs_${storedName.slice(0, 12)}`,
+      driveFileId: `local_${storedName.slice(0, 12)}`,
+      driveWebViewLink: '',
+      uploadedToDrive: false,
       ownerId: req.authUser.id,
       ownerEmail: req.authUser.email,
       storageKey: storedName,
@@ -131,32 +140,9 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       user: req.authUser,
     });
 
-    const shouldSaveToVault = String(req.body?.saveToVault ?? 'true') !== 'false';
-    let savedToVault = false;
-    if (shouldSaveToVault) {
-      try {
-        const uid = String(req.authUser?.id || req.authUser?._id || '');
-        if (uid) {
-          await savePasskeyVaultEntry({
-            userId: uid,
-            fileId: String(savedFile._id),
-            fileName: savedFile.originalName,
-            label: savedFile.originalName,
-            category: 'File Passkey',
-            passkey: uploadPasskey,
-            notes: 'Saved automatically on upload',
-          });
-          savedToVault = true;
-        }
-      } catch (vaultErr) {
-        console.error('Auto-save to Passkey Vault failed:', vaultErr);
-      }
-    }
-
     res.status(201).json({
-      message: 'File encrypted (AES-256-GCM) and saved to MongoDB.',
+      message: 'File encrypted (AES-256-GCM) and saved to local folder and MongoDB.',
       file: formatFileDoc(savedFile),
-      savedToVault,
     });
   } catch (error) {
     res.status(500).json({ error: error.message || 'File upload failed.' });
@@ -261,6 +247,54 @@ router.post('/:id/decrypt-preview', async (req, res) => {
     res.send(outputBuffer);
   } catch (error) {
     res.status(500).json({ error: error.message || 'Decryption failed.' });
+  }
+});
+
+// Upload encrypted file ciphertext to user's Google Drive
+router.post('/:id/upload-to-drive', async (req, res) => {
+  try {
+    const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
+    if (!file) return res.status(404).json({ error: 'File not found.' });
+
+    const user = await User.findOne({ id: req.authUser.id });
+    if (!user?.googleDriveConnected || !user?.googleDriveTokens?.refresh_token) {
+      return res.status(400).json({
+        error: 'Please connect your Google Drive account first.',
+        needsDriveAuth: true,
+      });
+    }
+
+    const storedBuffer = await readStoredFileBuffer(file);
+    if (!storedBuffer) {
+      return res.status(404).json({ error: 'Encrypted file payload missing on server.' });
+    }
+
+    const result = await uploadEncryptedFileToDrive({
+      tokens: user.googleDriveTokens,
+      onTokensRefreshed: async (newTokens) => {
+        await User.updateOne(
+          { id: user.id },
+          { $set: { googleDriveTokens: { ...(user.googleDriveTokens || {}), ...newTokens } } }
+        );
+      },
+      originalName: file.originalName,
+      vaultFileId: file.vaultFileId,
+      encryptedBuffer: storedBuffer,
+    });
+
+    file.driveFileId = result.driveFileId;
+    file.driveWebViewLink = result.driveWebViewLink;
+    file.uploadedToDrive = true;
+    await file.save();
+
+    res.json({
+      message: 'Encrypted file uploaded to Google Drive.',
+      file: formatFileDoc(file),
+      driveFileId: result.driveFileId,
+      driveWebViewLink: result.driveWebViewLink,
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'Google Drive upload failed.' });
   }
 });
 

@@ -1,30 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  Download,
-  KeyRound,
-  Eye,
-  EyeOff,
-  ShieldCheck,
-  ShieldAlert,
+  UploadCloud,
   HardDrive,
   CheckCircle2,
-  Layers,
+  ExternalLink,
   Info,
   Lock,
   AlertCircle,
+  Link2,
 } from 'lucide-react';
 import {
   AppLayout,
   PageHeader,
   Card,
   Button,
-  Input,
   Badge,
   Loader,
 } from '../../components/ui/fmUi';
 import './DownloadConfirmationPage.css';
-import { fileApi } from '../../services/api.js';
+import { driveApi, fileApi } from '../../services/api.js';
 
 const formatBytes = (bytes) => {
   if (!bytes) return '0 B';
@@ -32,14 +27,6 @@ const formatBytes = (bytes) => {
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   return `${(bytes / Math.pow(1024, i)).toFixed(2)} ${units[i]}`;
 };
-
-const DOWNLOAD_STAGES = [
-  '1. Fetch Encrypted File from Vault Storage',
-  '2. Integrity Verification & Recovery Check',
-  '3. PBKDF2 Derive Key & Decrypt User Share',
-  '4. Reconstruct AES Key (User Share XOR System Share)',
-  '5. AES-256-GCM Verify & Save Decrypted File',
-];
 
 export default function DownloadConfirmationPage({
   file,
@@ -52,67 +39,109 @@ export default function DownloadConfirmationPage({
     category: 'Documents',
     size: 42 * 1024 * 1024,
     encryptedSize: 43.2 * 1024 * 1024,
-    fragments: 16,
-    version: 'v1.2',
-    recoveryEnabled: true,
+    version: 'v1.0',
     integrityStatus: 'Verified',
-    driveFileId: '1A9xK8mQp2_DriveEnc',
-    integrityRoot: '0x9f3a8c...41e2b7',
+    driveFileId: '',
+    driveWebViewLink: '',
+    uploadedToDrive: false,
   };
 
-  const [passkey, setPasskey] = useState('');
-  const [showPasskey, setShowPasskey] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [stageIndex, setStageIndex] = useState(-1);
-  const [completed, setCompleted] = useState(false);
-  const [downloadError, setDownloadError] = useState('');
+  const [driveStatus, setDriveStatus] = useState({
+    loading: true,
+    configured: true,
+    connected: false,
+    email: '',
+  });
+  const [connecting, setConnecting] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [driveResult, setDriveResult] = useState(
+    currentFile.uploadedToDrive && currentFile.driveWebViewLink
+      ? {
+          driveFileId: currentFile.driveFileId,
+          driveWebViewLink: currentFile.driveWebViewLink,
+        }
+      : null
+  );
 
-  const isTampered = currentFile.integrityStatus === 'Tamper Alert';
-  const blockedByNoRecovery = isTampered && !currentFile.recoveryEnabled;
-  const canStartDownload = !blockedByNoRecovery && passkey.length >= 8 && !downloading;
+  useEffect(() => {
+    let cancelled = false;
+    setDriveStatus((s) => ({ ...s, loading: true }));
+    driveApi
+      .getStatus()
+      .then((data) => {
+        if (!cancelled) {
+          setDriveStatus({
+            loading: false,
+            configured: Boolean(data.configured),
+            connected: Boolean(data.connected),
+            email: data.email || '',
+          });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setDriveStatus((s) => ({ ...s, loading: false }));
+          setErrorMsg(err.message || 'Could not check Google Drive status.');
+        }
+      });
 
-  const handleConfirmDownload = async (e) => {
-    e.preventDefault();
-    if (!canStartDownload) return;
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    setDownloadError('');
-    setDownloading(true);
-    setCompleted(false);
+  useEffect(() => {
+    setDriveResult(
+      currentFile.uploadedToDrive && currentFile.driveWebViewLink
+        ? {
+            driveFileId: currentFile.driveFileId,
+            driveWebViewLink: currentFile.driveWebViewLink,
+          }
+        : null
+    );
+    setErrorMsg('');
+  }, [currentFile.id, currentFile.mongoId]);
 
+  const handleConnectDrive = async () => {
+    setErrorMsg('');
+    setConnecting(true);
     try {
-      for (let i = 0; i < DOWNLOAD_STAGES.length; i++) {
-        setStageIndex(i);
-        await new Promise((r) => setTimeout(r, 400));
+      const data = await driveApi.getAuthUrl();
+      if (data.url) {
+        window.location.href = data.url;
       }
-
-      if (currentFile.mongoId) {
-        await fileApi.downloadFile(currentFile.mongoId, currentFile.name, passkey);
-      }
-
-      // If file had a Tamper Alert and recovery protection was ON, mark it recovered & verified
-      if (isTampered && currentFile.recoveryEnabled) {
-        onUpdateFile?.({
-          ...currentFile,
-          integrityStatus: 'Verified',
-          corruptedFragment: null,
-        });
-      }
-
-      setStageIndex(DOWNLOAD_STAGES.length);
-      setCompleted(true);
     } catch (err) {
-      setDownloadError(err.message || 'Invalid passkey or AES-256-GCM decryption failed.');
-      setStageIndex(-1);
+      setErrorMsg(err.message || 'Failed to connect Google Drive.');
+      setConnecting(false);
+    }
+  };
+
+  const handleUploadToDrive = async () => {
+    if (!currentFile.mongoId || uploading) return;
+    setErrorMsg('');
+    setUploading(true);
+    try {
+      const res = await fileApi.uploadToDrive(currentFile.mongoId);
+      setDriveResult({
+        driveFileId: res.driveFileId,
+        driveWebViewLink: res.driveWebViewLink,
+      });
+      if (res.file) {
+        onUpdateFile?.(res.file);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to upload encrypted file to Google Drive.');
     } finally {
-      setDownloading(false);
+      setUploading(false);
     }
   };
 
   return (
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
-        title="Confirm Secure Download"
-        subtitle={`Verify integrity and reconstruct the 2-of-2 AES-256-GCM key to decrypt ${currentFile.name}.`}
+        title="Upload Encrypted File to Google Drive"
+        subtitle={`Push the encrypted ciphertext of ${currentFile.name} to your Google Drive vault folder.`}
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('files')}>
@@ -128,214 +157,157 @@ export default function DownloadConfirmationPage({
       />
 
       <div className="fm-download-grid">
-        {/* Left: File & Integrity Confirmation Summary */}
-        <Card active={isTampered}>
+        {/* Left: Encrypted File Summary */}
+        <Card>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <HardDrive size={20} color="#3B82F6" />
-              <h3 style={{ fontSize: '1.08rem' }}>Download Confirmation Summary</h3>
+              <h3 style={{ fontSize: '1.08rem' }}>Encrypted File Summary</h3>
             </div>
-            <Badge variant={isTampered ? 'pink' : 'cyan'}>
-              {isTampered ? <ShieldAlert size={13} /> : <ShieldCheck size={13} />}
-              {currentFile.integrityStatus}
+            <Badge variant="purple">
+              <Lock size={13} /> AES-256-GCM Encrypted
             </Badge>
           </div>
 
           <div className="fm-download-row">
-            <span className="fm-download-label">File Name</span>
+            <span className="fm-download-label">Original File Name</span>
             <strong>{currentFile.name}</strong>
+          </div>
+          <div className="fm-download-row">
+            <span className="fm-download-label">Drive File Name</span>
+            <code>{currentFile.name}.enc.txt</code>
           </div>
           <div className="fm-download-row">
             <span className="fm-download-label">CryptoVault File ID</span>
             <span>{currentFile.id} · {currentFile.version}</span>
           </div>
           <div className="fm-download-row">
-            <span className="fm-download-label">Decrypted / Encrypted Size</span>
-            <span>
-              {formatBytes(currentFile.size)} / {formatBytes(currentFile.encryptedSize)}
-            </span>
+            <span className="fm-download-label">Encrypted Size</span>
+            <span>{formatBytes(currentFile.encryptedSize || currentFile.size)}</span>
           </div>
           <div className="fm-download-row">
-            <span className="fm-download-label">Fragments & AIRP Recovery</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-              <Badge variant="purple">
-                <Layers size={12} /> {currentFile.fragments} chunks
-              </Badge>
-              <Badge variant={currentFile.recoveryEnabled ? 'cyan' : 'purple'}>
-                {currentFile.recoveryEnabled ? 'Recovery ON' : 'Recovery OFF'}
-              </Badge>
-            </span>
-          </div>
-          <div className="fm-download-row">
-            <span className="fm-download-label">Encrypted Vault Storage Source ID</span>
-            <code>{currentFile.driveFileId}</code>
-          </div>
-          <div className="fm-download-row">
-            <span className="fm-download-label">On-Chain Integrity Root</span>
-            <code>{currentFile.integrityRoot}</code>
+            <span className="fm-download-label">Google Drive File ID</span>
+            <code>{driveResult?.driveFileId || currentFile.driveFileId || 'Not uploaded yet'}</code>
           </div>
 
-          {isTampered && currentFile.recoveryEnabled && !completed && (
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '12px',
-                borderRadius: '10px',
-                background: 'var(--tint-purple)',
-                border: '1px solid var(--border-active)',
-                fontSize: '0.83rem',
-                display: 'flex',
-                gap: '10px',
-              }}
-            >
-              <ShieldCheck size={18} color="#3B82F6" style={{ flexShrink: 0 }} />
-              <span>
-                Tamper detected at <strong>{currentFile.corruptedFragment || 'fragment'}</strong>. Because AIRP Recovery is ON, CryptoVault will automatically recover and re-verify the ciphertext before decrypting.
-              </span>
-            </div>
-          )}
-
-          {blockedByNoRecovery && (
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '12px',
-                borderRadius: '10px',
-                background: 'var(--tint-pink)',
-                border: '1px solid rgba(217, 70, 239, 0.4)',
-                fontSize: '0.83rem',
-                display: 'flex',
-                gap: '10px',
-              }}
-            >
-              <ShieldAlert size={18} color="#EF4444" style={{ flexShrink: 0 }} />
-              <span>
-                Integrity mismatch at <strong>{currentFile.corruptedFragment || 'fragment'}</strong> and AIRP Recovery is OFF. Decryption is blocked because trusted recovery data is unavailable.
-              </span>
-            </div>
-          )}
+          <div
+            style={{
+              marginTop: '14px',
+              padding: '12px',
+              borderRadius: '10px',
+              background: 'var(--tint-purple)',
+              border: '1px solid var(--border-active)',
+              fontSize: '0.83rem',
+              lineHeight: 1.5,
+            }}
+          >
+            Only the <strong>unreadable ciphertext</strong> is uploaded to Google Drive. Whenever you open it in Drive, only encrypted text is shown. To decrypt and view the original file, return to CryptoVault (Preview or Decryption tab) and enter your passkey.
+          </div>
         </Card>
 
-        {/* Right: Passkey Auth & Live Decryption Pipeline */}
+        {/* Right: Google Drive Connection & Upload Action */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-              <KeyRound size={20} color="#3B82F6" />
-              <h3 style={{ fontSize: '1.05rem' }}>Passkey Authorization</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <UploadCloud size={20} color="#3B82F6" />
+                <h3 style={{ fontSize: '1.05rem' }}>Google Drive Sync</h3>
+              </div>
+              <Badge variant={driveStatus.connected ? 'cyan' : 'pink'}>
+                {driveStatus.connected ? 'Connected' : 'Not Connected'}
+              </Badge>
             </div>
-            <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
-              Enter your personal passkey to unlock your User Share and combine it with the System Share.
-            </p>
 
-            <form onSubmit={handleConfirmDownload}>
-              <Input
-                label="Personal Passkey (min. 8 characters)"
-                type={showPasskey ? 'text' : 'password'}
-                placeholder="Enter passkey to decrypt..."
-                value={passkey}
-                disabled={downloading || blockedByNoRecovery}
-                onChange={(e) => {
-                  setPasskey(e.target.value);
-                  if (downloadError) setDownloadError('');
-                }}
-                rightElement={
-                  <button
-                    type="button"
-                    onClick={() => setShowPasskey((v) => !v)}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
-                    aria-label="Toggle passkey visibility"
-                  >
-                    {showPasskey ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </button>
-                }
-              />
-
-              {downloadError && (
-                <div
-                  style={{
-                    marginTop: '10px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    color: '#EF4444',
-                    fontSize: '0.82rem',
-                    fontWeight: 500,
-                  }}
-                >
-                  <AlertCircle size={15} />
-                  <span>{downloadError}</span>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+            {driveStatus.loading ? (
+              <Loader label="Checking Google Drive connection..." />
+            ) : !driveStatus.connected ? (
+              <div>
+                <p style={{ fontSize: '0.84rem', marginBottom: '14px' }}>
+                  Connect your Google account once to upload encrypted files into your <strong>CryptoVault</strong> Google Drive folder.
+                </p>
                 <Button
                   type="button"
-                  variant="secondary"
-                  disabled={downloading}
-                  onClick={() => onNavigate?.('files')}
-                  style={{ flex: 1 }}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
                   variant="primary"
-                  loading={downloading}
-                  disabled={!canStartDownload}
-                  style={{ flex: 1.5 }}
+                  loading={connecting}
+                  disabled={!driveStatus.configured || connecting}
+                  onClick={handleConnectDrive}
+                  style={{ width: '100%' }}
                 >
-                  <Download size={17} />
-                  {downloading ? 'Decrypting...' : 'Verify & Download'}
+                  <Link2 size={17} />
+                  {connecting ? 'Redirecting to Google...' : 'Connect Google Drive'}
                 </Button>
               </div>
-            </form>
-          </Card>
+            ) : (
+              <div>
+                <p style={{ fontSize: '0.84rem', marginBottom: '14px' }}>
+                  Connected as <strong>{driveStatus.email || 'Google Drive Account'}</strong>. Click below to upload the encrypted file to your Drive.
+                </p>
+                <Button
+                  type="button"
+                  variant="primary"
+                  loading={uploading}
+                  disabled={!currentFile.mongoId || uploading}
+                  onClick={handleUploadToDrive}
+                  style={{ width: '100%' }}
+                >
+                  <UploadCloud size={17} />
+                  {uploading
+                    ? 'Uploading Ciphertext to Drive...'
+                    : driveResult
+                    ? 'Re-upload Encrypted File to Drive'
+                    : 'Upload to Google Drive'}
+                </Button>
+              </div>
+            )}
 
-          <Card>
-            <h3 style={{ fontSize: '1.05rem', marginBottom: '6px' }}>Decryption & Download Pipeline</h3>
-            <p style={{ fontSize: '0.82rem' }}>Live AIRP & 2-of-2 Split-Key execution:</p>
-
-            <div className="fm-download-steps">
-              {DOWNLOAD_STAGES.map((label, idx) => {
-                const isDone = stageIndex > idx;
-                const isRunning = downloading && stageIndex === idx;
-                return (
-                  <div
-                    key={label}
-                    className={`fm-download-step ${isDone ? 'done' : ''} ${isRunning ? 'running' : ''}`}
-                  >
-                    <span style={{ color: isDone ? 'var(--accent-cyan)' : 'var(--text-primary)' }}>
-                      {label}
-                    </span>
-                    {isDone && <CheckCircle2 size={16} color="#3B82F6" />}
-                    {isRunning && <Loader label="" />}
-                    {!isDone && !isRunning && <Lock size={14} color="#9CA3AF" />}
-                  </div>
-                );
-              })}
-            </div>
-
-            {completed && (
+            {errorMsg && (
               <div
                 style={{
-                  marginTop: '14px',
-                  padding: '12px',
-                  borderRadius: '10px',
-                  background: 'var(--tint-cyan)',
-                  border: '1px solid rgba(6, 182, 212, 0.4)',
+                  marginTop: '12px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.83rem',
+                  gap: '6px',
+                  color: '#EF4444',
+                  fontSize: '0.82rem',
+                  fontWeight: 500,
                 }}
               >
-                <CheckCircle2 size={17} color="#3B82F6" />
-                <span>
-                  <strong>{currentFile.name}</strong> verified and decrypted successfully!
-                </span>
+                <AlertCircle size={15} />
+                <span>{errorMsg}</span>
               </div>
             )}
           </Card>
+
+          {driveResult && (
+            <Card active>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <CheckCircle2 size={19} color="#10B981" />
+                <h3 style={{ fontSize: '1.02rem' }}>Uploaded to Google Drive</h3>
+              </div>
+              <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
+                Your encrypted file is now stored in your Google Drive <strong>CryptoVault</strong> folder. Opening it in Drive will display only the unreadable ciphertext.
+              </p>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => window.open(driveResult.driveWebViewLink, '_blank', 'noopener,noreferrer')}
+                  style={{ flex: 1 }}
+                >
+                  <ExternalLink size={16} />
+                  Open in Google Drive
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => onNavigate?.('file-preview')}
+                  style={{ flex: 1 }}
+                >
+                  Decrypt in Preview
+                </Button>
+              </div>
+            </Card>
+          )}
         </div>
       </div>
     </AppLayout>
