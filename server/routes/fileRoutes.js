@@ -7,6 +7,7 @@ import { User } from '../models/User.js';
 import { syncUploadedFileToMember4 } from '../member4.js';
 import { uploadEncryptedFileToDrive } from '../utils/driveService.js';
 import {
+  deleteGridFsById,
   deleteStoredFile,
   readStoredFileBuffer,
   saveBufferLocally,
@@ -22,6 +23,11 @@ import {
   wrapDekForServer,
   wrapDekWithPasskey,
 } from '../utils/fileCrypto.js';
+import {
+  deleteXorParity,
+  generateXorParity,
+  verifyAndRecoverWithXor,
+} from '../utils/xorRecovery.js';
 
 const router = express.Router();
 
@@ -104,6 +110,11 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     const recoveryEnabled = String(req.body?.recoveryEnabled) === 'true';
     const fragments = Math.max(1, Number(req.body?.fragments) || Math.ceil(req.file.size / (256 * 1024)));
 
+    // 3. Generate XOR parity chunk if recovery protection is enabled
+    if (recoveryEnabled) {
+      generateXorParity(encryptedBuffer, storedName);
+    }
+
     const savedFile = await File.create({
       vaultFileId,
       originalName: req.file.originalname,
@@ -159,16 +170,27 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Update AIRP recovery in bulk
+// Update AIRP recovery in bulk + generate/remove real XOR parity chunks
 router.patch('/bulk-recovery', async (req, res) => {
   try {
     const updates = Array.isArray(req.body?.updates) ? req.body.updates : [];
     for (const u of updates) {
       if (!u?.mongoId) continue;
-      await File.updateOne(
-        { _id: u.mongoId, ...ownerFilter(req) },
-        { $set: { recoveryEnabled: Boolean(u.recoveryEnabled) } }
-      );
+      const file = await File.findOne({ _id: u.mongoId, ...ownerFilter(req) });
+      if (!file) continue;
+
+      const enable = Boolean(u.recoveryEnabled);
+      if (enable) {
+        const storedBuffer = await readStoredFileBuffer(file);
+        if (storedBuffer) {
+          generateXorParity(storedBuffer, file.storedName);
+        }
+      } else {
+        deleteXorParity(file.storedName);
+      }
+
+      file.recoveryEnabled = enable;
+      await file.save();
     }
     const files = await File.find(ownerFilter(req)).sort({ createdAt: -1 });
     res.json({ files: files.map(formatFileDoc) });
@@ -177,19 +199,50 @@ router.patch('/bulk-recovery', async (req, res) => {
   }
 });
 
-// AIRP Verify / Recover status update
+// AIRP Verify & XOR Parity Recovery
 router.patch('/:id/airp', async (req, res) => {
   try {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
 
+    const storedBuffer = await readStoredFileBuffer(file);
+    if (!storedBuffer) {
+      return res.status(404).json({ error: 'Stored file is missing on server.' });
+    }
+
+    const result = verifyAndRecoverWithXor(storedBuffer, file.storedName);
+
+    if (result.status === 'Unrecoverable') {
+      file.integrityStatus = 'Tamper Alert';
+      await file.save();
+      return res.status(400).json({ error: result.message, file: formatFileDoc(file) });
+    }
+
+    if (result.recovered && result.recoveredBuffer) {
+      saveBufferLocally(result.recoveredBuffer, file.storedName);
+      if (file.gridFsId) {
+        await deleteGridFsById(file.gridFsId);
+        file.gridFsId = await saveBufferToGridFS(
+          result.recoveredBuffer,
+          `${file.originalName}.enc`,
+          'application/octet-stream',
+          { vaultFileId: file.vaultFileId, ownerId: req.authUser.id }
+        );
+      }
+    }
+
     file.integrityStatus = 'Verified';
     file.corruptedFragment = null;
     await file.save();
 
-    res.json({ file: formatFileDoc(file) });
+    res.json({
+      message: result.message,
+      recovered: result.recovered,
+      recoveredChunk: result.recoveredChunk || null,
+      file: formatFileDoc(file),
+    });
   } catch {
-    res.status(500).json({ error: 'AIRP verification update failed.' });
+    res.status(500).json({ error: 'XOR parity recovery failed.' });
   }
 });
 
@@ -340,13 +393,14 @@ router.get('/:id/download', async (req, res) => {
   }
 });
 
-// Delete a file from GridFS/disk + MongoDB
+// Delete a file from GridFS/disk + parity files + MongoDB
 router.delete('/:id', async (req, res) => {
   try {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
 
     await deleteStoredFile(file);
+    deleteXorParity(file.storedName);
     await File.deleteOne({ _id: file._id });
     res.json({ message: 'File deleted successfully.' });
   } catch {

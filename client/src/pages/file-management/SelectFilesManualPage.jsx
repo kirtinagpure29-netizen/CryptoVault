@@ -116,7 +116,6 @@ export default function SelectFilesManualPage({
       selectedCount: selectedList.length,
       recoveryCount: recoveryList.length,
       selectedBytes,
-      encryptedBytes,
       recoveryBytes,
       totalRequired,
       insufficient,
@@ -174,11 +173,6 @@ export default function SelectFilesManualPage({
       ),
     },
     {
-      key: 'fragments',
-      label: 'Fragments',
-      render: (row) => <Badge variant="purple">{row.fragments || 1} chunks</Badge>,
-    },
-    {
       key: 'recovery',
       label: 'Recovery Protection',
       render: (row) => (
@@ -198,7 +192,7 @@ export default function SelectFilesManualPage({
     <AppLayout activeRoute="upload" onNavigate={onNavigate}>
       <PageHeader
         title="Select Files Manually"
-        subtitle="Pick specific uploaded files and enable recovery protection only for critical documents."
+        subtitle="Choose specific files and turn extra recovery protection ON only where you need it."
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('upload')}>
@@ -218,7 +212,7 @@ export default function SelectFilesManualPage({
           <div className="fm-manual-toolbar">
             <div className="fm-manual-search">
               <Input
-                placeholder="Search files by name..."
+                placeholder="Search files..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 rightElement={<Search size={16} color="#9CA3AF" />}
@@ -249,7 +243,7 @@ export default function SelectFilesManualPage({
           <Table
             columns={columns}
             data={filteredFiles}
-            emptyMessage="No uploaded files found yet. Upload files on the File Upload page first."
+            emptyMessage="No uploaded files found yet. Upload files on the Upload File page first."
           />
         </Card>
 
@@ -258,7 +252,7 @@ export default function SelectFilesManualPage({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <SlidersHorizontal size={19} color="#3B82F6" />
-                <h3 style={{ fontSize: '1.05rem' }}>Manual Selection Summary</h3>
+                <h3 style={{ fontSize: '1.05rem' }}>Selection Summary</h3>
               </div>
               <Badge variant={metrics.insufficient ? 'pink' : 'cyan'}>
                 {metrics.selectedCount} / {files.length} Selected
@@ -277,17 +271,13 @@ export default function SelectFilesManualPage({
               <strong>{formatBytes(metrics.selectedBytes)}</strong>
             </div>
             <div className="fm-summary-row">
-              <span>Estimated Encrypted Size</span>
-              <strong>{formatBytes(metrics.encryptedBytes)}</strong>
-            </div>
-            <div className="fm-summary-row">
-              <span>Recovery Protection Enabled ({metrics.recoveryCount} files)</span>
+              <span>Extra Recovery Storage ({metrics.recoveryCount} files)</span>
               <strong style={{ color: 'var(--accent-cyan)' }}>
                 +{formatBytes(metrics.recoveryBytes)}
               </strong>
             </div>
             <div className="fm-summary-row">
-              <span>Total Required / Drive Available</span>
+              <span>Total Storage Used</span>
               <strong>
                 {formatBytes(metrics.totalRequired)} / {formatBytes(availableDriveBytes)}
               </strong>
@@ -309,7 +299,7 @@ export default function SelectFilesManualPage({
               >
                 <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
-                  Insufficient storage. Deselect some files, turn recovery protection OFF for non-critical files, or free vault storage space.
+                  Not enough storage space. Deselect some files, turn recovery protection OFF for non-critical files, or free up space.
                 </span>
               </div>
             )}
@@ -329,7 +319,7 @@ export default function SelectFilesManualPage({
                 }}
               >
                 <HardDrive size={17} color="#3B82F6" />
-                <span>Manual recovery protection preferences saved to MongoDB!</span>
+                <span>Recovery protection preferences saved!</span>
               </div>
             )}
 

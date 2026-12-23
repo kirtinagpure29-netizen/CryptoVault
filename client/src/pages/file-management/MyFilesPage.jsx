@@ -260,7 +260,7 @@ export default function MyFilesPage({
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
         title="My Files / File Explorer"
-        subtitle="Manage AES-256-GCM encrypted files stored on Google Drive and verified via Ethereum Integrity Roots."
+        subtitle="Your files are automatically secured and verified in the background for safe access anytime."
         actions={
           <Button variant="primary" onClick={() => onNavigate?.('upload')}>
             <UploadCloud size={17} />

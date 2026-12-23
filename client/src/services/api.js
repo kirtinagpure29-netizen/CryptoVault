@@ -237,9 +237,10 @@ export const fileApi = {
   },
 
   uploadToDrive: (mongoId) =>
-  request(`/api/files/${encodeURIComponent(mongoId)}/upload-to-drive`, {
-    method: 'POST',
-  }),
+    request(`/api/files/${encodeURIComponent(mongoId)}/upload-to-drive`, {
+      method: 'POST',
+      timeoutMs: 180000,
+    }),
 };
 
 export const shareApi = {
