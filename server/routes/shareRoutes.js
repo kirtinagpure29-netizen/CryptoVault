@@ -247,9 +247,9 @@ const logShareEvent = async ({
 };
 
 const assertRecipientAccess = async (share, req, requiredAction = 'view') => {
-  const userEmail = req.authUser.email.toLowerCase();
+  const userEmail = String(req.authUser.email || '').trim().toLowerCase();
   const isRecipient =
-    share.recipientId === req.authUser.id || share.recipientEmail.toLowerCase() === userEmail;
+    share.recipientId === req.authUser.id || String(share.recipientEmail || '').trim().toLowerCase() === userEmail;
   if (!isRecipient) {
     return { ok: false, status: 403, error: 'You do not have access to this shared file.' };
   }
@@ -700,9 +700,484 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
 
   // 6. List shares received by current user (auto-links recipientId on first login)
   app.get('/api/shares/with-me', requireAuth, async (req, res) => {
+    const email = String(req.authUser.email || '').trim().toLowerCase();
+    const emailRegex = new RegExp('^' + email.replace(/[.*+?^${}()|[\]\\]/g, '\\  app.get('/api/shares/with-me', requireAuth, async (req, res) => {
     const email = req.authUser.email.toLowerCase();
     const docs = await Share.find({
       $or: [{ recipientId: req.authUser.id }, { recipientEmail: email }],
+    })') + '
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const unlinkedIds = docs.filter((d) => !d.recipientId && d.recipientEmail === email).map((d) => d._id);
+    if (unlinkedIds.length > 0) {
+      await Share.updateMany(
+        { _id: { $in: unlinkedIds } },
+        { $set: { recipientId: req.authUser.id, recipientName: req.authUser.fullName, recipientRegistered: true } }
+      );
+    }
+
+    res.json({ shares: docs.map(serializeShare) });
+  });
+
+  // 7. Update share permissions / expiry / temporary password
+  app.patch('/api/shares/:id/permissions', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id, senderId: req.authUser.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+    if (share.status === 'revoked') {
+      return res.status(400).json({ error: 'Revoked shares cannot be modified.' });
+    }
+
+    const { permission, permissions: rawPermissions, expiresAt, durationHours, maxDownloads, sharePasskey } =
+      req.body || {};
+
+    if (rawPermissions || permission) {
+      const perms = normalizePermissions(rawPermissions, permission || share.permission);
+      share.permissions = perms;
+      share.permission = perms.edit || perms.reshare ? 'custom' : perms.download ? 'download_decrypt' : 'view_only';
+    }
+    if (durationHours !== undefined || expiresAt !== undefined) {
+      share.expiresAt = resolveExpiryDate({ expiresAt, durationHours });
+      if (share.expiresAt && share.expiresAt.getTime() > Date.now()) {
+        share.status = 'active';
+      }
+    }
+    if (maxDownloads !== undefined) {
+      share.maxDownloads = maxDownloads ? Number(maxDownloads) : null;
+    }
+    if (typeof sharePasskey === 'string' && sharePasskey.trim()) {
+      const { salt, hash } = hashSharePasskey(sharePasskey.trim());
+      share.passkeyRequired = true;
+      share.sharePasskeySalt = salt;
+      share.sharePasskeyHash = hash;
+    }
+
+    await share.save();
+    await logShareEvent({
+      share,
+      category: 'policy',
+      eventLabel: `Updated permissions (${summarizePermissions(resolveSharePermissions(share))})`,
+      actorUser: req.authUser,
+      actorRole: 'Owner',
+      outcome: 'Success',
+    });
+
+    res.json({ share: serializeShare(share) });
+  });
+
+  // 8. Revoke single share
+  app.post('/api/shares/:id/revoke', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id, senderId: req.authUser.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const reason = String(req.body?.reason || 'Revoked by owner').trim();
+    share.status = 'revoked';
+    share.keyStatus = 'revoked';
+    share.wrappedAesKeyPreview = 'REVOKED';
+    share.sharePasskeyHash = '';
+    share.sharePasskeySalt = '';
+    share.revocationReason = reason;
+    share.revokedAt = new Date();
+    await share.save();
+
+    await logShareEvent({
+      share,
+      category: 'revoke',
+      eventLabel: `Revoked access for ${share.recipientEmail}`,
+      actorUser: req.authUser,
+      actorRole: 'Owner',
+      outcome: 'Revoked',
+    });
+    recordActivity(req.authUser.id, `Revoked share for ${share.fileName}`, 'Security', 'Success', req);
+
+    res.json({ share: serializeShare(share) });
+  });
+
+  // 9. Bulk revoke shares
+  app.post('/api/shares/bulk-revoke', requireAuth, async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const reason = String(req.body?.reason || 'Revoked by owner').trim();
+    if (ids.length === 0) return res.status(400).json({ error: 'No shares selected.' });
+
+    const targets = await Share.find({ id: { $in: ids }, senderId: req.authUser.id });
+    for (const share of targets) {
+      share.status = 'revoked';
+      share.keyStatus = 'revoked';
+      share.wrappedAesKeyPreview = 'REVOKED';
+      share.sharePasskeyHash = '';
+      share.sharePasskeySalt = '';
+      share.revocationReason = reason;
+      share.revokedAt = new Date();
+      await share.save();
+
+      await logShareEvent({
+        share,
+        category: 'revoke',
+        eventLabel: `Revoked access for ${share.recipientEmail}`,
+        actorUser: req.authUser,
+        actorRole: 'Owner',
+        outcome: 'Revoked',
+      });
+    }
+
+    res.json({ revokedCount: targets.length });
+  });
+
+  // 10. Verify integrity
+  app.post('/api/shares/:id/verify', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const access = await assertRecipientAccess(share, req, 'view');
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    const file = await File.findOne({ _id: share.fileMongoId }).lean();
+    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+    const buffer = await readDecryptedShareBuffer(file);
+    if (!buffer) {
+      return res.status(404).json({ error: 'File payload missing on server.' });
+    }
+    const fullSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+    const shortRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
+    const verified = shortRoot === file.integrityRoot;
+
+    share.chainVerified = verified;
+    await share.save();
+
+    await logShareEvent({
+      share,
+      category: 'verify',
+      eventLabel: verified ? 'File integrity verified' : 'Integrity mismatch detected',
+      actorUser: req.authUser,
+      actorRole: 'Recipient',
+      outcome: verified ? 'Success' : 'Blocked',
+    });
+
+    res.json({
+      verified,
+      computedSha256: `0x${fullSha256}`,
+      share: serializeShare(share),
+    });
+  });
+
+  // 11. Unlock / unwrap shared file with Temporary Password
+  app.post('/api/shares/:id/unwrap', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const access = await assertRecipientAccess(share, req, 'view');
+    if (!access.ok) {
+      return res.status(access.status).json({ error: access.error });
+    }
+
+    share.keyStatus = 'unwrapped';
+    share.openCount = (share.openCount || 0) + 1;
+    share.lastOpenedAt = new Date();
+    await share.save();
+
+    const unlockToken = issueUnlockToken(share.id, req.authUser.id);
+    await logShareEvent({
+      share,
+      category: 'unwrap',
+      eventLabel: `Unlocked shared file (${summarizePermissions(access.perms)})`,
+      actorUser: req.authUser,
+      actorRole: 'Recipient',
+      outcome: 'Success',
+    });
+
+    res.json({
+      unlockToken,
+      previewText: `Unlocked (${summarizePermissions(access.perms)})`,
+      share: serializeShare(share),
+    });
+  });
+
+  // 12. Preview shared file (requires View)
+  app.get('/api/shares/:id/preview', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const access = await assertRecipientAccess(share, req, 'view');
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    const file = await File.findOne({ _id: share.fileMongoId }).lean();
+    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+    if (file.isEncrypted) {
+  const plainBuffer = await readDecryptedShareBuffer(file);
+  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+  return res.send(plainBuffer);
+}
+const streamed = await streamStoredFileToResponse(file, res, {
+  disposition: 'inline',
+  fileName: file.originalName,
+});
+if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+  });
+
+  // 13. Download shared file (requires Download permission)
+  app.get('/api/shares/:id/download', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const access = await assertRecipientAccess(share, req, 'download');
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    const file = await File.findOne({ _id: share.fileMongoId }).lean();
+    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+    if (file.isEncrypted) {
+  const plainBuffer = await readDecryptedShareBuffer(file);
+  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
+  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
+  res.send(plainBuffer);
+} else {
+  const streamed = await streamStoredFileToResponse(file, res, {
+    disposition: 'attachment',
+    fileName: file.originalName,
+  });
+  if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+}
+    share.downloadsCount = (share.downloadsCount || 0) + 1;
+    await share.save();
+
+    await logShareEvent({
+      share,
+      category: 'download',
+      eventLabel: `Downloaded file (${share.downloadsCount} total)`,
+      actorUser: req.authUser,
+      actorRole: 'Recipient',
+      outcome: 'Success',
+    });
+  });
+
+  // 14. Edit shared text content (requires Edit permission)
+  app.put('/api/shares/:id/edit', requireAuth, async (req, res) => {
+    const share = await Share.findOne({ id: req.params.id });
+    if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+    const access = await assertRecipientAccess(share, req, 'edit');
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    const { content } = req.body || {};
+    if (typeof content !== 'string') {
+      return res.status(400).json({ error: 'Updated text content is required.' });
+    }
+
+    const file = await File.findOne({ _id: share.fileMongoId });
+    if (!file) return res.status(404).json({ error: 'Original file no longer exists.' });
+
+    const buffer = Buffer.from(content, 'utf8');
+    await writeEncryptedShareBuffer(file, buffer, file.mimeType);
+    const { nextVersion } = await updateFileAfterEdit(file, buffer, buffer.length);
+    const updatedShare = await Share.findOne({ id: share.id });
+
+    await logShareEvent({
+      share: updatedShare,
+      category: 'edit',
+      eventLabel: `Edited file content (${nextVersion})`,
+      actorUser: req.authUser,
+      actorRole: 'Recipient',
+      outcome: 'Success',
+    });
+    recordActivity(req.authUser.id, `Edited shared file ${file.originalName}`, 'File Management', 'Success', req);
+
+    res.json({
+      message: `Saved changes (${nextVersion}).`,
+      share: serializeShare(updatedShare),
+    });
+  });
+
+  // 15. Edit shared file by uploading replacement file (requires Edit permission)
+  app.post('/api/shares/:id/edit-file', requireAuth, editUpload.single('file'), async (req, res) => {
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) {
+        return res.status(404).json({ error: 'Share not found.' });
+      }
+
+      const access = await assertRecipientAccess(share, req, 'edit');
+      if (!access.ok) {
+        return res.status(access.status).json({ error: access.error });
+      }
+
+      if (!req.file) return res.status(400).json({ error: 'Please select an updated file.' });
+
+      const file = await File.findOne({ _id: share.fileMongoId });
+      if (!file) {
+        return res.status(404).json({ error: 'Original file no longer exists.' });
+      }
+
+      const buffer = req.file.buffer;
+      await writeEncryptedShareBuffer(file, buffer, req.file.mimetype || file.mimeType);  
+      
+      const { nextVersion } = await updateFileAfterEdit(file, buffer, req.file.size);
+      const updatedShare = await Share.findOne({ id: share.id });
+
+      await logShareEvent({
+        share: updatedShare,
+        category: 'edit',
+        eventLabel: `Uploaded updated file (${nextVersion})`,
+        actorUser: req.authUser,
+        actorRole: 'Recipient',
+        outcome: 'Success',
+      });
+
+      res.json({
+        message: `File updated (${nextVersion}).`,
+        share: serializeShare(updatedShare),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'File update failed.' });
+    }
+  });
+
+  // 16. Reshare file to another email (requires Reshare permission; enforces subset of permissions & expiry)
+  app.post('/api/shares/:id/reshare', requireAuth, async (req, res) => {
+    try {
+      const parentShare = await Share.findOne({ id: req.params.id });
+      if (!parentShare) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(parentShare, req, 'reshare');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const { recipientEmail, permissions: requestedPerms, durationHours = 24, expiresAt = null } = req.body || {};
+      const cleanEmail = String(recipientEmail || '').trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        return res.status(400).json({ error: 'Enter a valid recipient email.' });
+      }
+      if (cleanEmail === req.authUser.email.toLowerCase() || cleanEmail === parentShare.senderEmail.toLowerCase()) {
+        return res.status(400).json({ error: 'Cannot reshare back to yourself or the file owner.' });
+      }
+
+      // Recipient cannot grant permissions they do not hold
+      const parentPerms = access.perms;
+      const desired = normalizePermissions(requestedPerms, 'view_only');
+      const finalPerms = {
+        view: true,
+        edit: parentPerms.edit && desired.edit,
+        download: parentPerms.download && desired.download,
+        reshare: parentPerms.reshare && desired.reshare,
+      };
+
+      // Child expiry cannot exceed parent share expiry
+      let childExpiry = resolveExpiryDate({ expiresAt, durationHours });
+      if (parentShare.expiresAt) {
+        const parentExpMs = new Date(parentShare.expiresAt).getTime();
+        if (!childExpiry || childExpiry.getTime() > parentExpMs) {
+          childExpiry = new Date(parentExpMs);
+        }
+      }
+
+      const tempPassword = generateTemporaryPassword();
+      const passkeyData = hashSharePasskey(tempPassword);
+      const registeredUser = await User.findOne({ email: cleanEmail, emailVerified: true }).lean();
+
+      const childShare = await Share.create({
+        id: `shr-${crypto.randomUUID().slice(0, 8)}`,
+        fileMongoId: parentShare.fileMongoId,
+        vaultFileId: parentShare.vaultFileId,
+        fileName: parentShare.fileName,
+        extension: parentShare.extension,
+        mimeType: parentShare.mimeType,
+        sizeBytes: parentShare.sizeBytes,
+        sizeLabel: parentShare.sizeLabel,
+        driveFileId: parentShare.driveFileId,
+        integrityRoot: parentShare.integrityRoot,
+        blockchainTxId: parentShare.blockchainTxId,
+        senderId: req.authUser.id,
+        senderName: req.authUser.fullName,
+        senderEmail: req.authUser.email.toLowerCase(),
+        recipientId: registeredUser?.id || '',
+        recipientName: registeredUser?.fullName || cleanEmail.split('@')[0],
+        recipientEmail: cleanEmail,
+        recipientRegistered: Boolean(registeredUser),
+        recipientFingerprint: registeredUser ? makeFingerprint(cleanEmail) : 'EXTERNAL-PENDING',
+        channel: 'reshare',
+        permission: finalPerms.edit || finalPerms.reshare ? 'custom' : finalPerms.download ? 'download_decrypt' : 'view_only',
+        permissions: finalPerms,
+        parentShareId: parentShare.id,
+        resharedFromEmail: parentShare.senderEmail,
+        status: 'active',
+        keyStatus: 'wrapped',
+        wrappedAesKeyPreview: `KEY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+        receiptHash: `0x${crypto.createHash('sha256').update(`${parentShare.fileMongoId}:${cleanEmail}:${Date.now()}`).digest('hex').slice(0, 16)}`,
+        passkeyRequired: true,
+        sharePasskeySalt: passkeyData.salt,
+        sharePasskeyHash: passkeyData.hash,
+        expiresAt: childExpiry,
+      });
+
+      await logShareEvent({
+        share: childShare,
+        category: 'reshare',
+        eventLabel: `Reshared to ${cleanEmail} (${summarizePermissions(finalPerms)})`,
+        actorUser: req.authUser,
+        actorRole: 'Recipient',
+        outcome: 'Success',
+      });
+
+      const appUrl = resolveAppUrl(req);
+      let emailWarning = '';
+      if (sendEmail) {
+        try {
+          const openLink = `${appUrl}/?view=shared-with-me&shareId=${encodeURIComponent(childShare.id)}`;
+          await sendEmail({
+            to: cleanEmail,
+            subject: `${req.authUser.fullName} shared "${parentShare.fileName}" with you on CryptoVault`,
+            text: `${req.authUser.fullName} shared "${parentShare.fileName}" with you.\nPermissions: ${summarizePermissions(finalPerms)}\nTemporary Password: ${tempPassword}\nOpen: ${openLink}`,
+            html: `<div style="font-family:Arial,sans-serif;padding:20px;background:#0E1117;color:#F3F4F6;border-radius:10px"><h3>File Shared With You</h3><p>${req.authUser.fullName} shared <strong>${parentShare.fileName}</strong> (${summarizePermissions(finalPerms)}).</p><p><strong>Temporary Password:</strong> <code>${tempPassword}</code></p><p><a href="${openLink}" style="display:inline-block;padding:10px 18px;background:#2563EB;color:#fff;text-decoration:none;border-radius:8px">Open Shared File</a></p></div>`,
+          });
+        } catch (mailErr) {
+          emailWarning = mailErr.message;
+        }
+      }
+
+      res.status(201).json({
+        share: serializeShare(childShare),
+        temporaryPassword: tempPassword,
+        emailWarning,
+        message: `Reshared with ${cleanEmail}.`,
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Reshare failed.' });
+    }
+  });
+
+  // 17. Share audit history
+  app.get('/api/shares/history', requireAuth, async (req, res) => {
+    const email = req.authUser.email.toLowerCase();
+    const events = await ShareEvent.find({
+      $or: [{ actorEmail: email }, { senderEmail: email }, { recipientEmail: email }],
+    })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+
+    res.json({
+      events: events.map((ev) => ({
+        id: ev.id,
+        shareId: ev.shareId,
+        category: ev.category,
+        eventLabel: ev.eventLabel,
+        timestamp: formatDisplayDateTime(ev.createdAt) + ' UTC',
+        fileName: ev.fileName,
+        driveFileId: ev.driveFileId,
+        actorName: ev.actorName,
+        actorRole: ev.actorRole,
+        actorEmail: ev.actorEmail,
+        outcome: ev.outcome,
+        blockchainTxId: ev.blockchainTxId,
+      })),
+    });
+  });
+};, 'i');
+    const docs = await Share.find({
+      $or: [{ recipientId: req.authUser.id }, { recipientEmail: emailRegex }],
     })
       .sort({ createdAt: -1 })
       .lean();
