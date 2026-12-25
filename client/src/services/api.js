@@ -380,4 +380,8 @@ export const passkeyVaultApi = {
     }),
 };
 
-
+export const driveApi = {
+  getStatus: () => request('/api/drive/status'),
+  getAuthUrl: () => request('/api/drive/auth-url'),
+  disconnect: () => request('/api/drive/disconnect', { method: 'POST' }),
+};
