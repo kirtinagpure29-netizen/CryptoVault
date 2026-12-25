@@ -42,6 +42,13 @@ export async function saveBufferToGridFS(buffer, filename, contentType = 'applic
   });
 }
 
+export function saveBufferLocally(buffer, storedName) {
+  if (!storedName) return '';
+  const localPath = getLocalFilePath(storedName);
+  fs.writeFileSync(localPath, buffer);
+  return localPath;
+}
+
 export async function readGridFsBuffer(gridFsId) {
   const oid = toObjectId(gridFsId);
   if (!oid) return null;

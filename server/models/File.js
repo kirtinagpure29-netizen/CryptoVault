@@ -69,6 +69,14 @@ const fileSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    driveWebViewLink: {
+      type: String,
+      default: '',
+    },
+    uploadedToDrive: {
+      type: Boolean,
+      default: false,
+    },
     ownerId: {
       type: String,
       required: true,

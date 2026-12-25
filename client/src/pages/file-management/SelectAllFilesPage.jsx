@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   SlidersHorizontal,
   CheckCircle2,
-  Layers,
   Info,
 } from 'lucide-react';
 import {
@@ -42,7 +41,6 @@ export default function SelectAllFilesPage({
 
   const summary = useMemo(() => {
     const totalOriginal = files.reduce((sum, f) => sum + (f.size || 0), 0);
-    const totalFragments = files.reduce((sum, f) => sum + (f.fragments || 1), 0);
     const encryptedSize = Math.round(totalOriginal * 1.03);
     const additionalRecoveryStorage = enableRecoveryForAll
       ? Math.round(totalOriginal * 0.35)
@@ -54,8 +52,6 @@ export default function SelectAllFilesPage({
     return {
       count: files.length,
       totalOriginal,
-      totalFragments,
-      encryptedSize,
       additionalRecoveryStorage,
       totalRequired,
       insufficient,
@@ -113,15 +109,6 @@ export default function SelectAllFilesPage({
       ),
     },
     {
-      key: 'fragments',
-      label: 'Fragments',
-      render: (row) => (
-        <Badge variant="purple">
-          <Layers size={12} /> {row.fragments || 1} chunks
-        </Badge>
-      ),
-    },
-    {
       key: 'recovery',
       label: 'Recovery Status',
       render: () => (
@@ -136,7 +123,7 @@ export default function SelectAllFilesPage({
     <AppLayout activeRoute="upload" onNavigate={onNavigate}>
       <PageHeader
         title="Select All Files"
-        subtitle="Apply unified AES-256-GCM encryption and optional full-batch recovery protection across all your vault files."
+        subtitle="Turn backup and recovery protection ON or OFF for all your files at once."
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('upload')}>
@@ -156,8 +143,8 @@ export default function SelectAllFilesPage({
           <div className="fm-all-banner">
             <Info size={19} color="#3B82F6" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong>All {summary.count} files selected ({summary.totalFragments} total logical fragments).</strong>{' '}
-              Enabling full-batch recovery protection protects every file against fragment tampering, with storage requirements verified below before proceeding.
+              <strong>All {summary.count} files selected.</strong>{' '}
+              Enabling recovery protection keeps an automatic backup safeguard active for all your files in the background.
             </div>
           </div>
 
@@ -173,7 +160,7 @@ export default function SelectAllFilesPage({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <HardDrive size={20} color="#3B82F6" />
-                <h3 style={{ fontSize: '1.05rem' }}>Select All Storage Estimate</h3>
+                <h3 style={{ fontSize: '1.05rem' }}>Storage Estimate</h3>
               </div>
               <Badge variant={summary.insufficient ? 'pink' : 'cyan'}>
                 {summary.usagePercent}% Used
@@ -182,9 +169,9 @@ export default function SelectAllFilesPage({
 
             <div className="fm-all-mode-box">
               <div>
-                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Full-Batch Recovery Recovery</div>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>Full-Batch Recovery</div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                  Create trusted recovery redundancy for all {summary.count} files
+                  Keep recovery backup active for all {summary.count} files
                 </div>
               </div>
               <Button
@@ -207,21 +194,17 @@ export default function SelectAllFilesPage({
             </div>
 
             <div className="fm-all-stat-row">
-              <span>All Selected Files ({summary.count})</span>
+              <span>Selected Files ({summary.count})</span>
               <strong>{formatBytes(summary.totalOriginal)}</strong>
             </div>
             <div className="fm-all-stat-row">
-              <span>Estimated Encrypted Size</span>
-              <strong>{formatBytes(summary.encryptedSize)}</strong>
-            </div>
-            <div className="fm-all-stat-row">
-              <span>Additional Recovery Storage</span>
+              <span>Extra Recovery Storage</span>
               <strong style={{ color: 'var(--accent-cyan)' }}>
                 +{formatBytes(summary.additionalRecoveryStorage)}
               </strong>
             </div>
             <div className="fm-all-stat-row">
-              <span>Total Required / Available Drive</span>
+              <span>Total Storage Used</span>
               <strong>
                 {formatBytes(summary.totalRequired)} / {formatBytes(availableDriveBytes)}
               </strong>
@@ -242,7 +225,7 @@ export default function SelectAllFilesPage({
               >
                 <AlertTriangle size={18} color="#EF4444" style={{ flexShrink: 0 }} />
                 <span>
-                  Insufficient vault storage for Select All recovery. Switch to <strong>Select Manually</strong> or free additional Drive storage.
+                  Not enough storage space for all files. Switch to <strong>Select Manually</strong> or free up some space.
                 </span>
               </div>
             )}
@@ -262,7 +245,7 @@ export default function SelectAllFilesPage({
                 }}
               >
                 <CheckCircle2 size={17} color="#3B82F6" />
-                <span>recovery protection updated in MongoDB for all {summary.count} files!</span>
+                <span>Protection settings updated for all {summary.count} files!</span>
               </div>
             )}
 
@@ -281,7 +264,7 @@ export default function SelectAllFilesPage({
 
       <Modal
         open={confirmModalOpen}
-        title="Confirm Full-Batch Recovery Storage"
+        title="Confirm Recovery Protection"
         onClose={() => setConfirmModalOpen(false)}
         footer={
           <>
@@ -295,15 +278,15 @@ export default function SelectAllFilesPage({
         }
       >
         <p style={{ fontSize: '0.92rem', color: 'var(--text-primary)', marginBottom: '12px' }}>
-          Full-file recovery for the selected {summary.count} files will require approximately{' '}
+          Enabling recovery protection for your {summary.count} files will use about{' '}
           <strong style={{ color: 'var(--accent-cyan)' }}>
             {formatBytes(summary.additionalRecoveryStorage)}
           </strong>{' '}
-          of additional vault storage.
+          of extra storage.
         </p>
         <p style={{ fontSize: '0.84rem' }}>
-          Total space required: <strong>{formatBytes(summary.totalRequired)}</strong> out of{' '}
-          <strong>{formatBytes(availableDriveBytes)}</strong> available. Click <strong>Continue</strong> to proceed or <strong>Cancel</strong> to adjust manually.
+          Total space needed: <strong>{formatBytes(summary.totalRequired)}</strong> out of{' '}
+          <strong>{formatBytes(availableDriveBytes)}</strong> available. Click <strong>Continue</strong> to apply.
         </p>
       </Modal>
     </AppLayout>

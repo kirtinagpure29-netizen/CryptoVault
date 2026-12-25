@@ -19,6 +19,18 @@ const userSchema = new mongoose.Schema({
     weeklySecurityDigest: { type: Boolean, default: true },
     sessionTimeoutMinutes: { type: String, default: '30' },
   },
+  googleDriveConnected: {
+      type: Boolean,
+      default: false,
+    },
+    googleDriveEmail: {
+      type: String,
+      default: '',
+    },
+    googleDriveTokens: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
 });
 
 const sessionSchema = new mongoose.Schema({

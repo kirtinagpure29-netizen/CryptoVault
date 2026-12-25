@@ -9,6 +9,7 @@ import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import fileRoutes from './routes/fileRoutes.js';
 import { registerShareRoutes } from './routes/shareRoutes.js';
+import { registerDriveRoutes } from './routes/driveRoutes.js';
 import { registerPasskeyVaultRoutes } from './routes/passkeyVaultRoutes.js';
 import { registerMember4Routes } from './member4.js';
 import { Activity, PendingOtp, ResetToken, Session, User } from './models/User.js';
@@ -154,7 +155,7 @@ async function sendViaBrevo({ to, subject, text, html }) {
     const errText = await response.text().catch(() => '');
     throw new Error(`Brevo API error (${response.status}): ${errText || response.statusText}`);
   }
-  console.log(`âœ… Email sent via Brevo API to ${to}`);
+  console.log(`✅ Email sent via Brevo API to ${to}`);
 }
 
 async function sendEmail({ to, subject, text, html }) {
@@ -163,7 +164,7 @@ async function sendEmail({ to, subject, text, html }) {
       await sendViaBrevo({ to, subject, text, html });
       return;
     } catch (err) {
-      console.error(`âŒ Failed to send email via Brevo to ${to}:`, err.message);
+      console.error(`❌ Failed to send email via Brevo to ${to}:`, err.message);
       throw err;
     }
   }
@@ -181,9 +182,9 @@ async function sendEmail({ to, subject, text, html }) {
       text,
       html,
     });
-    console.log(`âœ… Email sent via SMTP to ${to}`);
+    console.log(`✅ Email sent via SMTP to ${to}`);
   } catch (err) {
-    console.error(`âŒ Failed to send email via SMTP to ${to}:`, err.message);
+    console.error(`❌ Failed to send email via SMTP to ${to}:`, err.message);
     throw err;
   }
 }
@@ -284,6 +285,7 @@ const requireAuth = async (req, res, next) => {
 app.use('/api/files', requireAuth, fileRoutes);
 registerShareRoutes(app, requireAuth, sendEmail, recordActivity);
 registerPasskeyVaultRoutes(app, requireAuth, sendEmail, recordActivity);
+registerDriveRoutes(app, requireAuth);
 
 app.get('/api/auth/status', async (_req, res) => {
   const count = await User.countDocuments();
@@ -476,6 +478,7 @@ app.post('/api/auth/reset-password', async (req, res) => {
   recordActivity(user.id, 'Completed password reset', 'Security', 'Success', req);
   res.json({ message: 'Password updated.' });
 });
+
 app.post('/api/auth/logout', requireAuth, async (req, res) => {
   clearAuthCookie(res, req);
   await Session.deleteOne({ tokenHash: req.authSession.tokenHash });
@@ -596,17 +599,17 @@ const startServer = async () => {
     console.log('MongoDB connected successfully!');
 
     if (hasBrevoApiKey()) {
-      console.log('âœ… Email transport: Brevo HTTPS API configured.');
+      console.log('✅ Email transport: Brevo HTTPS API configured.');
     } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
       mailTransporter.verify((err) => {
         if (err) {
-          console.error('âŒ Gmail SMTP Error:', err.message);
+          console.error('❌ Gmail SMTP Error:', err.message);
         } else {
-          console.log('âœ… Gmail SMTP Ready to send emails!');
+          console.log('✅ Gmail SMTP Ready to send emails!');
         }
       });
     } else {
-      console.warn('âš ï¸ No email transport configured (set BREVO_API_KEY + EMAIL_FROM or SMTP_USER + SMTP_PASS).');
+      console.warn('⚠️ No email transport configured (set BREVO_API_KEY + EMAIL_FROM or SMTP_USER + SMTP_PASS).');
     }
 
     app.listen(PORT, () => {

@@ -216,6 +216,12 @@ export const fileApi = {
     const contentType = res.headers.get('content-type') || blob.type || '';
     return { blob, contentType };
   },
+
+  uploadToDrive: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}/upload-to-drive`, {
+      method: 'POST',
+      timeoutMs: 180000,
+    }),
 };
 
 export const shareApi = {
