@@ -61,6 +61,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
   const [durationPreset, setDurationPreset] = useState('1d');
   const [customExpiry, setCustomExpiry] = useState('');
   const [shareNote, setShareNote] = useState('');
+  const [requirePasskey, setRequirePasskey] = useState(false);
 
   const [isSharing, setIsSharing] = useState(false);
   const [confirmModalGrant, setConfirmModalGrant] = useState(null);
@@ -142,6 +143,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         },
         durationHours,
         expiresAt,
+        requirePasskey,
         note: shareNote,
       });
       if (res?.grant) {
@@ -149,6 +151,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         setLastTempPassword(res.temporaryPassword || '');
         setConfirmModalGrant(res.grant);
         setShareNote('');
+        setRequirePasskey(false);
       }
     } catch (err) {
       setErrorMsg(err.message || 'Could not share file.');
@@ -404,6 +407,21 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               />
             </div>
 
+            <label className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[#0B0E14] border border-white/10 cursor-pointer hover:border-white/20 transition-colors">
+              <input
+                type="checkbox"
+                checked={requirePasskey}
+                onChange={(e) => setRequirePasskey(e.target.checked)}
+                className="mt-0.5 accent-[#2563EB] w-4 h-4 cursor-pointer"
+              />
+              <div className="text-xs leading-relaxed">
+                <p className="font-medium text-[#F8FAFC]">Require extra temporary password (optional)</p>
+                <p className="text-[#94A3B8]">
+                  Off by default ? recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
+                </p>
+              </div>
+            </label>
+
             <Button
               type="submit"
               variant="primary"
@@ -443,7 +461,11 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         isOpen={Boolean(confirmModalGrant)}
         onClose={() => setConfirmModalGrant(null)}
         title="File Shared"
-        subtitle="Access granted with a unique temporary password."
+        subtitle={
+          lastTempPassword
+            ? 'Access granted with a unique temporary password.'
+            : 'Recipient can open this file directly in Shared with Me.'
+        }
         footer={
           <div className="flex items-center justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmModalGrant(null)}>

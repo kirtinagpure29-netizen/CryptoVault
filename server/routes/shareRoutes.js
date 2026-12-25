@@ -594,6 +594,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         expiresAt = null,
         durationHours = null,
         sharePasskey = '',
+        requirePasskey = false,
         note = '',
         maxDownloads = null,
       } = req.body || {};
@@ -614,13 +615,16 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
       }
 
       const perms = normalizePermissions(rawPermissions, permission);
-      const effectivePasskey = String(sharePasskey || '').trim() || generateTemporaryPassword();
-      if (effectivePasskey.length < 4) {
+      const shouldRequirePasskey = Boolean(requirePasskey) || Boolean(String(sharePasskey || '').trim());
+      const effectivePasskey = shouldRequirePasskey
+        ? (String(sharePasskey || '').trim() || generateTemporaryPassword())
+        : '';
+      if (shouldRequirePasskey && effectivePasskey.length < 4) {
         return res.status(400).json({ error: 'Temporary password must be at least 4 characters.' });
       }
 
       const expiryDate = resolveExpiryDate({ expiresAt, durationHours });
-      const passkeyData = hashSharePasskey(effectivePasskey);
+      const passkeyData = shouldRequirePasskey ? hashSharePasskey(effectivePasskey) : { salt: '', hash: '' };
       const wrappedPreview = `KEY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
       const grant = await Share.create({
@@ -650,7 +654,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         keyStatus: 'wrapped',
         wrappedAesKeyPreview: wrappedPreview,
         receiptHash: `0x${crypto.createHash('sha256').update(`${file._id}:${recipient.email}:${Date.now()}`).digest('hex').slice(0, 16)}`,
-        passkeyRequired: true,
+        passkeyRequired: shouldRequirePasskey,
         sharePasskeySalt: passkeyData.salt,
         sharePasskeyHash: passkeyData.hash,
         expiresAt: expiryDate,

@@ -366,7 +366,7 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
       <PageHeader
         kicker="Secure File Sharing"
         title="Shared with Me"
-        description="Open files shared with you using your temporary access password."
+        description="Open files shared directly with your account or unlocked with a temporary access password."
         actions={
           <Button
             variant="secondary"
