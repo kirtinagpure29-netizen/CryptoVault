@@ -1321,6 +1321,32 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
       })),
     });
   });
+
+  app.get('/api/shares/:id/office-preview', requireAuth, async (req, res) => {
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
+      }
+
+      const parsed = extractOfficePreviewData(plainBuffer, file.originalName);
+      if (!parsed) {
+        return res.status(400).json({ error: 'Not a supported Office document.' });
+      }
+      res.json(parsed);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not extract document preview.' });
+    }
+  });
 };
 
 
