@@ -60,7 +60,9 @@ async function request(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  // Session is sent via HttpOnly cookie automatically
+  if (authToken && !headers.Authorization) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
 
   const { timeoutMs: _ignored, ...fetchOptions } = options;
   const response = await fetchWithTimeout(
@@ -161,6 +163,9 @@ export const fileApi = {
 
   downloadFile: async (mongoId, fileName, passkey = '') => {
     const headers = {};
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
     if (passkey) {
       headers['x-file-passkey'] = passkey;
     }
@@ -190,34 +195,10 @@ export const fileApi = {
   decryptPreviewBlob: async (mongoId, passkey) => {
     const headers = {
       'Content-Type': 'application/json',
-      ...({}),
     };
-    const res = await fetchWithTimeout(
-      `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,
-      {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ passkey }),
-      },
-      90000
-    );
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || 'Could not decrypt and load file preview');
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
     }
-    const blob = await res.blob();
-    const contentType = res.headers.get('content-type') || blob.type || '';
-    return { blob, contentType };
-  },
-
-  getEncryptedPreview: (mongoId) =>
-    request(`/api/files/${encodeURIComponent(mongoId)}/encrypted-preview`),
-
-  decryptPreviewBlob: async (mongoId, passkey) => {
-    const headers = {
-      'Content-Type': 'application/json',
-      ...({}),
-    };
     const res = await fetchWithTimeout(
       `/api/files/${encodeURIComponent(mongoId)}/decrypt-preview`,
       {
@@ -303,6 +284,13 @@ export const shareApi = {
     });
   },
   getHistory: () => request('/api/shares/history'),
+  getOfficePreview: (id, { sharePasskey = '', unlockToken = '' } = {}) => {
+    const headers = {};
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    if (sharePasskey) headers['x-share-passkey'] = sharePasskey;
+    if (unlockToken) headers['x-share-unlock'] = unlockToken;
+    return request(`/api/shares/${encodeURIComponent(id)}/office-preview`, { headers });
+  },
   previewSharedFileBlob: async (id, { sharePasskey = '', unlockToken = '' } = {}) => {
     const headers = {};
     if (authToken) headers.Authorization = `Bearer ${authToken}`;
@@ -385,3 +373,5 @@ export const passkeyVaultApi = {
       headers: { 'x-vault-unlock-token': unlockToken },
     }),
 };
+
+

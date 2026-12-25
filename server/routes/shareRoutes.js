@@ -1,39 +1,13 @@
 import crypto from 'node:crypto';
-import multer from 'multer';
+import zlib from 'node:zlib';
 import File from '../models/File.js';
 import { User } from '../models/User.js';
 import { Share, ShareEvent } from '../models/Share.js';
-import {
-  readStoredFileBuffer,
-  replaceStoredFileBuffer,
-  streamStoredFileToResponse,
-} from '../utils/storage.js';
-import {
-  decryptWithDek,
-  encryptWithDek,
-  unwrapDekForServer,
-} from '../utils/fileCrypto.js';
-
-const editUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
-});
-
-const resolveAppUrl = (req) => {
-  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/$/, '');
-  if (configured) return configured;
-  const origin = String(req?.headers?.origin || '').trim().replace(/\/$/, '');
-  if (origin && /^https?:\/\//i.test(origin)) return origin;
-  const host = req?.get?.('host');
-  if (host) {
-    return `${req.protocol || 'https'}://${host}`.replace(/\/$/, '');
-  }
-  return 'http://localhost:5173';
-};
+import { readStoredFileBuffer } from '../utils/storage.js';
+import { decryptWithDek, unwrapDekForServer } from '../utils/fileCrypto.js';
 
 const UNLOCK_SECRET =
-  process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'cryptovault-share-unlock-key');
-if (!UNLOCK_SECRET) throw new Error('SHARE_UNLOCK_SECRET must be set in production.');
+  process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || 'cryptovault-share-unlock-key';
 
 const ownerFilter = (user) => ({
   $or: [{ ownerId: user.id }, { ownerEmail: user.email }],
@@ -335,47 +309,130 @@ const assertRecipientAccess = async (share, req, requiredAction = 'view') => {
   return { ok: true, perms };
 };
 
-const readDecryptedShareBuffer = async (file) => {
-  const storedBuffer = await readStoredFileBuffer(file);
+// Reads from MongoDB GridFS (or local fallback) and decrypts AES-256-GCM payload for authorized shares
+const readDecryptedFileBuffer = async (fileDoc) => {
+  const storedBuffer = await readStoredFileBuffer(fileDoc);
   if (!storedBuffer) return null;
-  if (!file.isEncrypted) return storedBuffer;
-  const dek = unwrapDekForServer(file.wrappedShareDek);
+  if (!fileDoc.isEncrypted) return storedBuffer;
+  if (!fileDoc.wrappedShareDek) {
+    throw new Error('Encrypted file key is unavailable for sharing. Please re-upload this file.');
+  }
+  const dek = unwrapDekForServer(fileDoc.wrappedShareDek);
   return decryptWithDek(storedBuffer, dek);
 };
 
-const writeEncryptedShareBuffer = async (file, plainBuffer, mimeType) => {
-  if (!file.isEncrypted) {
-    return replaceStoredFileBuffer(file, plainBuffer, mimeType);
+// Lightweight zero-dependency ZIP reader for .pptx and .docx View-Only preview
+const decodeXmlEntities = (str = '') =>
+  str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'");
+
+const extractZipEntries = (zipBuffer) => {
+  const entries = new Map();
+  let eocdOffset = -1;
+  for (let i = zipBuffer.length - 22; i >= Math.max(0, zipBuffer.length - 65557); i--) {
+    if (
+      zipBuffer[i] === 0x50 &&
+      zipBuffer[i + 1] === 0x4b &&
+      zipBuffer[i + 2] === 0x05 &&
+      zipBuffer[i + 3] === 0x06
+    ) {
+      eocdOffset = i;
+      break;
+    }
   }
-  const dek = unwrapDekForServer(file.wrappedShareDek);
-  const encryptedBuffer = encryptWithDek(plainBuffer, dek);
-  return replaceStoredFileBuffer(file, encryptedBuffer, 'application/octet-stream');
+  if (eocdOffset === -1) return entries;
+
+  const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+  let offset = zipBuffer.readUInt32LE(eocdOffset + 16);
+
+  for (let i = 0; i < totalEntries && offset + 46 <= zipBuffer.length; i++) {
+    if (
+      zipBuffer[offset] !== 0x50 ||
+      zipBuffer[offset + 1] !== 0x4b ||
+      zipBuffer[offset + 2] !== 0x01 ||
+      zipBuffer[offset + 3] !== 0x02
+    ) {
+      break;
+    }
+    const method = zipBuffer.readUInt16LE(offset + 10);
+    const compSize = zipBuffer.readUInt32LE(offset + 20);
+    const nameLen = zipBuffer.readUInt16LE(offset + 28);
+    const extraLen = zipBuffer.readUInt16LE(offset + 30);
+    const commentLen = zipBuffer.readUInt16LE(offset + 32);
+    const localHeaderOffset = zipBuffer.readUInt32LE(offset + 42);
+    const name = zipBuffer.toString('utf8', offset + 46, offset + 46 + nameLen);
+
+    if (localHeaderOffset + 30 <= zipBuffer.length) {
+      const lhNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26);
+      const lhExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      const compData = zipBuffer.subarray(dataStart, dataStart + compSize);
+      try {
+        if (method === 0) {
+          entries.set(name, compData);
+        } else if (method === 8) {
+          entries.set(name, zlib.inflateRawSync(compData));
+        }
+      } catch {
+        // skip unreadable entry
+      }
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
 };
 
-const updateFileAfterEdit = async (file, buffer, newSize) => {
-  const fullSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-  const integrityRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
-  const currentVersionNum = parseFloat(String(file.version || 'v1.0').replace(/^v/, '')) || 1.0;
-  const nextVersion = `v${(currentVersionNum + 0.1).toFixed(1)}`;
+const extractOfficePreviewData = (buffer, fileName) => {
+  const lower = String(fileName || '').toLowerCase();
+  const entries = extractZipEntries(buffer);
 
-  file.size = newSize;
-  file.encryptedSize = Math.round(newSize * 1.03);
-  file.integrityRoot = integrityRoot;
-  file.version = nextVersion;
-  await file.save();
+  if (lower.endsWith('.pptx')) {
+    const slideNames = [...entries.keys()]
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+      .sort((a, b) => {
+        const na = Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        const nb = Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        return na - nb;
+      });
 
-  await Share.updateMany(
-    { fileMongoId: String(file._id) },
-    {
-      $set: {
-        sizeBytes: newSize,
-        sizeLabel: formatBytesLabel(newSize),
-        integrityRoot,
-      },
+    const slides = slideNames.map((name, idx) => {
+      const xml = entries.get(name)?.toString('utf8') || '';
+      const paragraphs = [];
+      const pMatches = xml.match(/<a:p\b[\s\S]*?<\/a:p>/g) || [];
+      for (const pXml of pMatches) {
+        const runs = [...pXml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)]
+          .map((m) => decodeXmlEntities(m[1]))
+          .join('');
+        if (runs.trim()) paragraphs.push(runs.trim());
+      }
+      return {
+        slideNumber: idx + 1,
+        lines: paragraphs,
+      };
+    });
+
+    return { type: 'pptx', slides };
+  }
+
+  if (lower.endsWith('.docx')) {
+    const docXml = entries.get('word/document.xml')?.toString('utf8') || '';
+    const paragraphs = [];
+    const pMatches = docXml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
+    for (const pXml of pMatches) {
+      const runs = [...pXml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)]
+        .map((m) => decodeXmlEntities(m[1]))
+        .join('');
+      if (runs.trim()) paragraphs.push(runs.trim());
     }
-  );
+    return { type: 'docx', paragraphs };
+  }
 
-  return { integrityRoot, nextVersion };
+  return null;
 };
 
 export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity) => {
@@ -519,7 +576,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         actorRole: 'Owner',
         outcome: 'Success',
       });
-      recordActivity(req.authUser.id, `Shared ${file.originalName} with ${recipient.email}`, 'Security', 'Success', req);
+      recordActivity?.(req.authUser.id, `Shared ${file.originalName} with ${recipient.email}`, 'Security', 'Success', req);
 
       res.status(201).json({
         grant: serializeShare(grant),
@@ -562,7 +619,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         return res.status(400).json({ error: 'Expiry date/time must be in the future.' });
       }
 
-      const appUrl = resolveAppUrl(req);
+      const appUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
       const cleanCustomPasskey = String(sharePasskey || '').trim();
       if (cleanCustomPasskey && cleanCustomPasskey.length < 4) {
         return res.status(400).json({ error: 'Temporary password must be at least 4 characters.' });
@@ -576,7 +633,6 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         const cleanEmail = String(rawEmail || '').trim().toLowerCase();
         if (!cleanEmail || cleanEmail === req.authUser.email.toLowerCase()) continue;
 
-        // Unique temporary password per receiver (never the original file password)
         const tempPassword =
           cleanCustomPasskey && emails.length === 1
             ? cleanCustomPasskey
@@ -676,7 +732,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         return res.status(400).json({ error: 'Add at least one valid recipient email other than your own.' });
       }
 
-      recordActivity(req.authUser.id, `Shared ${file.originalName} via email`, 'Security', 'Success', req);
+      recordActivity?.(req.authUser.id, `Shared ${file.originalName} via email`, 'Security', 'Success', req);
       res.status(201).json({
         shares: createdShares,
         issuedCredentials,
@@ -786,7 +842,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
       actorRole: 'Owner',
       outcome: 'Revoked',
     });
-    recordActivity(req.authUser.id, `Revoked share for ${share.fileName}`, 'Security', 'Success', req);
+    recordActivity?.(req.authUser.id, `Revoked share for ${share.fileName}`, 'Security', 'Success', req);
 
     res.json({ share: serializeShare(share) });
   });
@@ -821,42 +877,47 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     res.json({ revokedCount: targets.length });
   });
 
-  // 10. Verify integrity
+  // 10. Verify integrity (reads from GridFS & decrypts with wrappedShareDek)
   app.post('/api/shares/:id/verify', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
 
-    const access = await assertRecipientAccess(share, req, 'view');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    const file = await File.findOne({ _id: share.fileMongoId }).lean();
-    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    const buffer = await readDecryptedShareBuffer(file);
-    if (!buffer) {
-      return res.status(404).json({ error: 'File payload missing on server.' });
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
+      }
+
+      const fullSha256 = crypto.createHash('sha256').update(plainBuffer).digest('hex');
+      const shortRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
+      const verified = shortRoot === file.integrityRoot;
+
+      share.chainVerified = verified;
+      await share.save();
+
+      await logShareEvent({
+        share,
+        category: 'verify',
+        eventLabel: verified ? 'File integrity verified' : 'Integrity mismatch detected',
+        actorUser: req.authUser,
+        actorRole: 'Recipient',
+        outcome: verified ? 'Success' : 'Blocked',
+      });
+
+      res.json({
+        verified,
+        computedSha256: `0x${fullSha256}`,
+        share: serializeShare(share),
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Verification failed.' });
     }
-    const fullSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-    const shortRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
-    const verified = shortRoot === file.integrityRoot;
-
-    share.chainVerified = verified;
-    await share.save();
-
-    await logShareEvent({
-      share,
-      category: 'verify',
-      eventLabel: verified ? 'File integrity verified' : 'Integrity mismatch detected',
-      actorUser: req.authUser,
-      actorRole: 'Recipient',
-      outcome: verified ? 'Success' : 'Blocked',
-    });
-
-    res.json({
-      verified,
-      computedSha256: `0x${fullSha256}`,
-      share: serializeShare(share),
-    });
   });
 
   // 11. Unlock / unwrap shared file with Temporary Password
@@ -891,150 +952,98 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     });
   });
 
-  // 12. Preview shared file (requires View)
+  // 12. Preview shared file (decrypts from GridFS and streams plaintext preview)
   app.get('/api/shares/:id/preview', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
-
-    const access = await assertRecipientAccess(share, req, 'view');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
-
-    const file = await File.findOne({ _id: share.fileMongoId }).lean();
-    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
-
-    if (file.isEncrypted) {
-  const plainBuffer = await readDecryptedShareBuffer(file);
-  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
-  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
-  return res.send(plainBuffer);
-}
-const streamed = await streamStoredFileToResponse(file, res, {
-  disposition: 'inline',
-  fileName: file.originalName,
-});
-if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
-  });
-
-  // 13. Download shared file (requires Download permission)
-  app.get('/api/shares/:id/download', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
-
-    const access = await assertRecipientAccess(share, req, 'download');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
-
-    const file = await File.findOne({ _id: share.fileMongoId }).lean();
-    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
-
-    if (file.isEncrypted) {
-  const plainBuffer = await readDecryptedShareBuffer(file);
-  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
-  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
-  res.send(plainBuffer);
-} else {
-  const streamed = await streamStoredFileToResponse(file, res, {
-    disposition: 'attachment',
-    fileName: file.originalName,
-  });
-  if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
-}
-    share.downloadsCount = (share.downloadsCount || 0) + 1;
-    await share.save();
-
-    await logShareEvent({
-      share,
-      category: 'download',
-      eventLabel: `Downloaded file (${share.downloadsCount} total)`,
-      actorUser: req.authUser,
-      actorRole: 'Recipient',
-      outcome: 'Success',
-    });
-  });
-
-  // 14. Edit shared text content (requires Edit permission)
-  app.put('/api/shares/:id/edit', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
-
-    const access = await assertRecipientAccess(share, req, 'edit');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
-
-    const { content } = req.body || {};
-    if (typeof content !== 'string') {
-      return res.status(400).json({ error: 'Updated text content is required.' });
-    }
-
-    const file = await File.findOne({ _id: share.fileMongoId });
-    if (!file) return res.status(404).json({ error: 'Original file no longer exists.' });
-
-    const buffer = Buffer.from(content, 'utf8');
-    await writeEncryptedShareBuffer(file, buffer, file.mimeType);
-    const { nextVersion } = await updateFileAfterEdit(file, buffer, buffer.length);
-    const updatedShare = await Share.findOne({ id: share.id });
-
-    await logShareEvent({
-      share: updatedShare,
-      category: 'edit',
-      eventLabel: `Edited file content (${nextVersion})`,
-      actorUser: req.authUser,
-      actorRole: 'Recipient',
-      outcome: 'Success',
-    });
-    recordActivity(req.authUser.id, `Edited shared file ${file.originalName}`, 'File Management', 'Success', req);
-
-    res.json({
-      message: `Saved changes (${nextVersion}).`,
-      share: serializeShare(updatedShare),
-    });
-  });
-
-  // 15. Edit shared file by uploading replacement file (requires Edit permission)
-  app.post('/api/shares/:id/edit-file', requireAuth, editUpload.single('file'), async (req, res) => {
     try {
       const share = await Share.findOne({ id: req.params.id });
-      if (!share) {
-        return res.status(404).json({ error: 'Share not found.' });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
       }
 
-      const access = await assertRecipientAccess(share, req, 'edit');
-      if (!access.ok) {
-        return res.status(access.status).json({ error: access.error });
+      res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+      res.send(plainBuffer);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Unable to preview file.' });
+    }
+  });
+
+  // 13. Office (.pptx / .docx) structured View-Only preview
+  app.get('/api/shares/:id/office-preview', requireAuth, async (req, res) => {
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
       }
 
-      if (!req.file) return res.status(400).json({ error: 'Please select an updated file.' });
+      const parsed = extractOfficePreviewData(plainBuffer, file.originalName);
+      if (!parsed) {
+        return res.status(400).json({ error: 'Not a supported Office document.' });
+      }
+      res.json(parsed);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not extract document preview.' });
+    }
+  });
 
-      const file = await File.findOne({ _id: share.fileMongoId });
-      if (!file) {
-        return res.status(404).json({ error: 'Original file no longer exists.' });
+  // 14. Download shared file (requires Download permission; decrypts from GridFS)
+  app.get('/api/shares/:id/download', requireAuth, async (req, res) => {
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(share, req, 'download');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
       }
 
-      const buffer = req.file.buffer;
-      await writeEncryptedShareBuffer(file, buffer, req.file.mimetype || file.mimeType);  
-      
-      const { nextVersion } = await updateFileAfterEdit(file, buffer, req.file.size);
-      const updatedShare = await Share.findOne({ id: share.id });
+      share.downloadsCount = (share.downloadsCount || 0) + 1;
+      await share.save();
 
       await logShareEvent({
-        share: updatedShare,
-        category: 'edit',
-        eventLabel: `Uploaded updated file (${nextVersion})`,
+        share,
+        category: 'download',
+        eventLabel: `Downloaded file (${share.downloadsCount} total)`,
         actorUser: req.authUser,
         actorRole: 'Recipient',
         outcome: 'Success',
       });
 
-      res.json({
-        message: `File updated (${nextVersion}).`,
-        share: serializeShare(updatedShare),
-      });
+      res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
+      res.send(plainBuffer);
     } catch (err) {
-      res.status(500).json({ error: err.message || 'File update failed.' });
+      if (!res.headersSent) {
+        res.status(500).json({ error: err.message || 'Download failed.' });
+      }
     }
   });
 
-  // 16. Reshare file to another email (requires Reshare permission; enforces subset of permissions & expiry)
+  // 15. Reshare file to another email (requires Reshare permission; enforces subset & expiry)
   app.post('/api/shares/:id/reshare', requireAuth, async (req, res) => {
     try {
       const parentShare = await Share.findOne({ id: req.params.id });
@@ -1052,17 +1061,15 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
         return res.status(400).json({ error: 'Cannot reshare back to yourself or the file owner.' });
       }
 
-      // Recipient cannot grant permissions they do not hold
       const parentPerms = access.perms;
       const desired = normalizePermissions(requestedPerms, 'view_only');
       const finalPerms = {
         view: true,
-        edit: parentPerms.edit && desired.edit,
+        edit: false,
         download: parentPerms.download && desired.download,
         reshare: parentPerms.reshare && desired.reshare,
       };
 
-      // Child expiry cannot exceed parent share expiry
       let childExpiry = resolveExpiryDate({ expiresAt, durationHours });
       if (parentShare.expiresAt) {
         const parentExpMs = new Date(parentShare.expiresAt).getTime();
@@ -1096,7 +1103,7 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
         recipientRegistered: Boolean(registeredUser),
         recipientFingerprint: registeredUser ? makeFingerprint(cleanEmail) : 'EXTERNAL-PENDING',
         channel: 'reshare',
-        permission: finalPerms.edit || finalPerms.reshare ? 'custom' : finalPerms.download ? 'download_decrypt' : 'view_only',
+        permission: finalPerms.reshare ? 'custom' : finalPerms.download ? 'download_decrypt' : 'view_only',
         permissions: finalPerms,
         parentShareId: parentShare.id,
         resharedFromEmail: parentShare.senderEmail,
@@ -1119,7 +1126,7 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
         outcome: 'Success',
       });
 
-      const appUrl = resolveAppUrl(req);
+      const appUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
       let emailWarning = '';
       if (sendEmail) {
         try {
@@ -1146,7 +1153,7 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
     }
   });
 
-  // 17. Share audit history
+  // 16. Share audit history
   app.get('/api/shares/history', requireAuth, async (req, res) => {
     const email = req.authUser.email.toLowerCase();
     const events = await ShareEvent.find({
