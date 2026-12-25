@@ -1,3 +1,4 @@
+import { savePasskeyVaultEntry } from './passkeyVaultRoutes.js';
 ﻿import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
@@ -151,9 +152,32 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       user: req.authUser,
     });
 
+    const shouldSaveToVault = String(req.body?.saveToVault ?? 'true') !== 'false';
+    let savedToVault = false;
+    if (shouldSaveToVault) {
+      try {
+        const uid = String(req.authUser?.id || req.authUser?._id || '');
+        if (uid && uploadPasskey) {
+          await savePasskeyVaultEntry({
+            userId: uid,
+            fileId: String(savedFile._id),
+            fileName: savedFile.originalName,
+            label: savedFile.originalName,
+            category: 'File Passkey',
+            passkey: uploadPasskey,
+            notes: 'Saved automatically on upload',
+          });
+          savedToVault = true;
+        }
+      } catch (vaultErr) {
+        console.error('Auto-save to Passkey Vault failed:', vaultErr);
+      }
+    }
+
     res.status(201).json({
       message: 'File encrypted (AES-256-GCM) and saved to local folder and MongoDB.',
       file: formatFileDoc(savedFile),
+      savedToVault,
     });
   } catch (error) {
     res.status(500).json({ error: error.message || 'File upload failed.' });
