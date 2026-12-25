@@ -26,11 +26,42 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
 
   const [selectedFileId, setSelectedFileId] = useState('');
   const [selectedRecipientId, setSelectedRecipientId] = useState('');
+  const [usernameQuery, setUsernameQuery] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupResult, setLookupResult] = useState(null);
+  const [lookupError, setLookupError] = useState('');
+
+  const handleLookupUsername = async () => {
+    const clean = usernameQuery.trim().replace(/^@+/, '').toLowerCase();
+    if (clean.length < 3) {
+      setLookupError('Enter a valid @username (min 3 characters).');
+      setLookupResult(null);
+      return;
+    }
+    setLookingUp(true);
+    setLookupError('');
+    try {
+      const res = await shareApi.lookupHandle(clean);
+      if (res?.recipient) {
+        setLookupResult(res.recipient);
+        setSelectedRecipientId(res.recipient.id);
+        setRecipients((prev) =>
+          prev.some((r) => r.id === res.recipient.id) ? prev : [res.recipient, ...prev]
+        );
+      }
+    } catch (err) {
+      setLookupResult(null);
+      setLookupError(err.message || 'User not found.');
+    } finally {
+      setLookingUp(false);
+    }
+  };
   const [allowDownload, setAllowDownload] = useState(true);
   const [allowReshare, setAllowReshare] = useState(false);
   const [durationPreset, setDurationPreset] = useState('1d');
   const [customExpiry, setCustomExpiry] = useState('');
   const [shareNote, setShareNote] = useState('');
+  const [requirePasskey, setRequirePasskey] = useState(false);
 
   const [isSharing, setIsSharing] = useState(false);
   const [confirmModalGrant, setConfirmModalGrant] = useState(null);
@@ -112,6 +143,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         },
         durationHours,
         expiresAt,
+        requirePasskey,
         note: shareNote,
       });
       if (res?.grant) {
@@ -119,6 +151,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         setLastTempPassword(res.temporaryPassword || '');
         setConfirmModalGrant(res.grant);
         setShareNote('');
+        setRequirePasskey(false);
       }
     } catch (err) {
       setErrorMsg(err.message || 'Could not share file.');
@@ -240,7 +273,39 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">2. Select Recipient</label>
+              <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">2. Find Recipient by @username</label>
+              <div className="flex gap-2 mb-2">
+                <input
+                  type="text"
+                  value={usernameQuery}
+                  onChange={(e) => {
+                    setUsernameQuery(e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').toLowerCase());
+                    setLookupError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleLookupUsername();
+                    }
+                  }}
+                  placeholder="@username"
+                  className="flex-1 h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#3B82F6]"
+                />
+                <button
+                  type="button"
+                  onClick={handleLookupUsername}
+                  disabled={lookingUp}
+                  className="px-4 h-10 rounded-[8px] bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-sm font-medium text-white shrink-0 cursor-pointer"
+                >
+                  {lookingUp ? 'Finding...' : 'Find'}
+                </button>
+              </div>
+              {lookupError && <p className="text-xs text-red-400 mb-2">{lookupError}</p>}
+              {lookupResult && (
+                <div className="mb-2 px-3 py-2 rounded-[8px] bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300">
+                  Selected: <strong>@{lookupResult.handle}</strong> ({lookupResult.name})
+                </div>
+              )}
               <select
                 value={selectedRecipientId}
                 onChange={(e) => setSelectedRecipientId(e.target.value)}
@@ -342,6 +407,21 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               />
             </div>
 
+            <label className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[#0B0E14] border border-white/10 cursor-pointer hover:border-white/20 transition-colors">
+              <input
+                type="checkbox"
+                checked={requirePasskey}
+                onChange={(e) => setRequirePasskey(e.target.checked)}
+                className="mt-0.5 accent-[#2563EB] w-4 h-4 cursor-pointer"
+              />
+              <div className="text-xs leading-relaxed">
+                <p className="font-medium text-[#F8FAFC]">Require extra temporary password (optional)</p>
+                <p className="text-[#94A3B8]">
+                  Off by default ? recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
+                </p>
+              </div>
+            </label>
+
             <Button
               type="submit"
               variant="primary"
@@ -381,7 +461,11 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         isOpen={Boolean(confirmModalGrant)}
         onClose={() => setConfirmModalGrant(null)}
         title="File Shared"
-        subtitle="Access granted with a unique temporary password."
+        subtitle={
+          lastTempPassword
+            ? 'Access granted with a unique temporary password.'
+            : 'Recipient can open this file directly in Shared with Me.'
+        }
         footer={
           <div className="flex items-center justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfirmModalGrant(null)}>

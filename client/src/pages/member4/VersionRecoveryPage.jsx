@@ -60,18 +60,18 @@ export function VersionRecoveryPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-[#F3F4F6]">File Version History & Recovery</h1>
+                    <h1 className="text-2xl font-bold text-[#F3F4F6]">File Version History &amp; Recovery</h1>
                     <p className="text-sm text-[#9CA3AF]">
-                        Encrypted recovery copies stored securely inside your cloud vault.
+                        Restore or manage saved encrypted backup versions of your files.
                     </p>
                 </div>
                 <button
                     type="button"
                     onClick={loadVersions}
                     disabled={isLoading}
-                    className="inline-flex items-center gap-2 px-3 py-2 rounded-[10px] bg-[#1A202C] border border-white/[0.08] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-3.5 py-2 rounded-[10px] bg-[#1A202C] border border-white/[0.1] text-xs font-semibold text-[#F3F4F6] cursor-pointer disabled:opacity-50"
                 >
                     <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                     {isLoading ? 'Refreshing...' : 'Refresh'}
@@ -87,12 +87,12 @@ export function VersionRecoveryPage() {
                         <tr>
                             <th className="p-4">File</th>
                             <th className="p-4">Version</th>
-                            <th className="p-4">AppData Ref</th>
+                            <th className="p-4">Vault Copy Ref</th>
                             <th className="p-4">Status</th>
                             <th className="p-4">Actions</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-[rgba(168,85,247,0.12)]">
+                    <tbody className="divide-y divide-white/[0.06]">
                         {isLoading ? (
                             <tr>
                                 <td colSpan={5} className="p-6 text-center text-[#9CA3AF]">
@@ -102,7 +102,7 @@ export function VersionRecoveryPage() {
                         ) : versions.length === 0 ? (
                             <tr>
                                 <td colSpan={5} className="p-6 text-center text-[#9CA3AF]">
-                                    No file versions found yet. Encrypt a file first.
+                                    No file versions found yet.
                                 </td>
                             </tr>
                         ) : (
@@ -110,9 +110,9 @@ export function VersionRecoveryPage() {
                                 <tr key={v.id}>
                                     <td className="p-4 font-medium">{v.fileName}</td>
                                     <td className="p-4">v{v.versionNumber}</td>
-                                    <td className="p-4 font-mono text-xs text-[#3B82F6]">{v.appDataRef}</td>
+                                    <td className="p-4 font-mono text-xs text-[#60A5FA]">{v.appDataRef}</td>
                                     <td className="p-4">
-                                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-400">
+                                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-500/15 text-blue-400">
                                             {v.status}
                                         </span>
                                     </td>
@@ -121,7 +121,7 @@ export function VersionRecoveryPage() {
                                             type="button"
                                             disabled={busyId === v.id}
                                             onClick={() => handleRestore(v.id)}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#1A202C] hover:bg-[#3B82F6]/30 border border-white/[0.08] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#1A202C] hover:bg-[#2563EB]/30 border border-white/[0.1] text-xs font-semibold cursor-pointer disabled:opacity-50"
                                         >
                                             <History className="w-3.5 h-3.5" /> Restore
                                         </button>

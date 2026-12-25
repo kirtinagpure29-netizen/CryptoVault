@@ -1,5 +1,6 @@
-import crypto from 'node:crypto';
 import multer from 'multer';
+import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import File from '../models/File.js';
 import { User } from '../models/User.js';
 import { Share, ShareEvent } from '../models/Share.js';
@@ -13,23 +14,6 @@ import {
   encryptWithDek,
   unwrapDekForServer,
 } from '../utils/fileCrypto.js';
-
-const editUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
-});
-
-const resolveAppUrl = (req) => {
-  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/$/, '');
-  if (configured) return configured;
-  const origin = String(req?.headers?.origin || '').trim().replace(/\/$/, '');
-  if (origin && /^https?:\/\//i.test(origin)) return origin;
-  const host = req?.get?.('host');
-  if (host) {
-    return `${req.protocol || 'https'}://${host}`.replace(/\/$/, '');
-  }
-  return 'http://localhost:5173';
-};
 
 const UNLOCK_SECRET =
   process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'cryptovault-share-unlock-key');
@@ -247,9 +231,9 @@ const logShareEvent = async ({
 };
 
 const assertRecipientAccess = async (share, req, requiredAction = 'view') => {
-  const userEmail = req.authUser.email.toLowerCase();
+  const userEmail = String(req.authUser.email || '').trim().toLowerCase();
   const isRecipient =
-    share.recipientId === req.authUser.id || share.recipientEmail.toLowerCase() === userEmail;
+    share.recipientId === req.authUser.id || String(share.recipientEmail || '').trim().toLowerCase() === userEmail;
   if (!isRecipient) {
     return { ok: false, status: 403, error: 'You do not have access to this shared file.' };
   }
@@ -333,6 +317,144 @@ const assertRecipientAccess = async (share, req, requiredAction = 'view') => {
   }
 
   return { ok: true, perms };
+};
+
+// Reads from MongoDB GridFS (or local fallback) and decrypts AES-256-GCM payload for authorized shares
+const readDecryptedFileBuffer = async (fileDoc) => {
+  const storedBuffer = await readStoredFileBuffer(fileDoc);
+  if (!storedBuffer) return null;
+  if (!fileDoc.isEncrypted) return storedBuffer;
+  if (!fileDoc.wrappedShareDek) {
+    throw new Error('Encrypted file key is unavailable for sharing. Please re-upload this file.');
+  }
+  const dek = unwrapDekForServer(fileDoc.wrappedShareDek);
+  return decryptWithDek(storedBuffer, dek);
+};
+
+// Lightweight zero-dependency ZIP reader for .pptx and .docx View-Only preview
+const decodeXmlEntities = (str = '') =>
+  str
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'");
+
+const extractZipEntries = (zipBuffer) => {
+  const entries = new Map();
+  let eocdOffset = -1;
+  for (let i = zipBuffer.length - 22; i >= Math.max(0, zipBuffer.length - 65557); i--) {
+    if (
+      zipBuffer[i] === 0x50 &&
+      zipBuffer[i + 1] === 0x4b &&
+      zipBuffer[i + 2] === 0x05 &&
+      zipBuffer[i + 3] === 0x06
+    ) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) return entries;
+
+  const totalEntries = zipBuffer.readUInt16LE(eocdOffset + 10);
+  let offset = zipBuffer.readUInt32LE(eocdOffset + 16);
+
+  for (let i = 0; i < totalEntries && offset + 46 <= zipBuffer.length; i++) {
+    if (
+      zipBuffer[offset] !== 0x50 ||
+      zipBuffer[offset + 1] !== 0x4b ||
+      zipBuffer[offset + 2] !== 0x01 ||
+      zipBuffer[offset + 3] !== 0x02
+    ) {
+      break;
+    }
+    const method = zipBuffer.readUInt16LE(offset + 10);
+    const compSize = zipBuffer.readUInt32LE(offset + 20);
+    const nameLen = zipBuffer.readUInt16LE(offset + 28);
+    const extraLen = zipBuffer.readUInt16LE(offset + 30);
+    const commentLen = zipBuffer.readUInt16LE(offset + 32);
+    const localHeaderOffset = zipBuffer.readUInt32LE(offset + 42);
+    const name = zipBuffer.toString('utf8', offset + 46, offset + 46 + nameLen);
+
+    if (localHeaderOffset + 30 <= zipBuffer.length) {
+      const lhNameLen = zipBuffer.readUInt16LE(localHeaderOffset + 26);
+      const lhExtraLen = zipBuffer.readUInt16LE(localHeaderOffset + 28);
+      const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      const compData = zipBuffer.subarray(dataStart, dataStart + compSize);
+      try {
+        if (method === 0) {
+          entries.set(name, compData);
+        } else if (method === 8) {
+          entries.set(name, zlib.inflateRawSync(compData));
+        }
+      } catch {
+        // skip unreadable entry
+      }
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+};
+
+const extractOfficePreviewData = (buffer, fileName) => {
+  const lower = String(fileName || '').toLowerCase();
+  const entries = extractZipEntries(buffer);
+
+  if (lower.endsWith('.pptx')) {
+    const slideNames = [...entries.keys()]
+      .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+      .sort((a, b) => {
+        const na = Number(a.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        const nb = Number(b.match(/slide(\d+)\.xml/i)?.[1] || 0);
+        return na - nb;
+      });
+
+    const slides = slideNames.map((name, idx) => {
+      const xml = entries.get(name)?.toString('utf8') || '';
+      const paragraphs = [];
+      const pMatches = xml.match(/<a:p\b[\s\S]*?<\/a:p>/g) || [];
+      for (const pXml of pMatches) {
+        const runs = [...pXml.matchAll(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g)]
+          .map((m) => decodeXmlEntities(m[1]))
+          .join('');
+        if (runs.trim()) paragraphs.push(runs.trim());
+      }
+      return {
+        slideNumber: idx + 1,
+        lines: paragraphs,
+      };
+    });
+
+    return { type: 'pptx', slides };
+  }
+
+  if (lower.endsWith('.docx')) {
+    const docXml = entries.get('word/document.xml')?.toString('utf8') || '';
+    const paragraphs = [];
+    const pMatches = docXml.match(/<w:p\b[\s\S]*?<\/w:p>/g) || [];
+    for (const pXml of pMatches) {
+      const runs = [...pXml.matchAll(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g)]
+        .map((m) => decodeXmlEntities(m[1]))
+        .join('');
+      if (runs.trim()) paragraphs.push(runs.trim());
+    }
+    return { type: 'docx', paragraphs };
+  }
+
+  return null;
+};
+
+const resolveAppUrl = (req) => {
+  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+  const origin = String(req?.headers?.origin || '').trim().replace(/\/$/, '');
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const host = req?.get?.('host');
+  if (host) {
+    return `${req.protocol || 'https'}://${host}`.replace(/\/$/, '');
+  }
+  return 'http://localhost:5173';
 };
 
 const readDecryptedShareBuffer = async (file) => {
@@ -421,6 +543,32 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
   });
 
   // 2. Lookup recipient email
+  app.get('/api/shares/lookup-handle', requireAuth, async (req, res) => {
+    const cleanHandle = String(req.query.handle || req.query.username || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+    if (!cleanHandle || cleanHandle.length < 3) {
+      return res.status(400).json({ error: 'Enter a valid @username (min 3 characters).' });
+    }
+    const matched = await User.findOne({ handle: cleanHandle }).select('id fullName handle email emailVerified').lean();
+    if (!matched) {
+      return res.status(404).json({ error: `No user found with @${cleanHandle}.` });
+    }
+    if (matched.id === req.authUser.id || String(matched.email || '').toLowerCase() === String(req.authUser.email || '').toLowerCase()) {
+      return res.status(400).json({ error: 'You cannot share a file with your own account.' });
+    }
+    return res.json({
+      found: true,
+      recipient: {
+        id: matched.id,
+        name: matched.fullName,
+        handle: matched.handle,
+        emailVerified: Boolean(matched.emailVerified),
+      },
+    });
+  });
+
   app.get('/api/shares/lookup-email', requireAuth, async (req, res) => {
     const email = String(req.query.email || '').trim().toLowerCase();
     if (!email || !email.includes('@')) {
@@ -446,6 +594,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         expiresAt = null,
         durationHours = null,
         sharePasskey = '',
+        requirePasskey = false,
         note = '',
         maxDownloads = null,
       } = req.body || {};
@@ -466,13 +615,16 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
       }
 
       const perms = normalizePermissions(rawPermissions, permission);
-      const effectivePasskey = String(sharePasskey || '').trim() || generateTemporaryPassword();
-      if (effectivePasskey.length < 4) {
+      const shouldRequirePasskey = Boolean(requirePasskey) || Boolean(String(sharePasskey || '').trim());
+      const effectivePasskey = shouldRequirePasskey
+        ? (String(sharePasskey || '').trim() || generateTemporaryPassword())
+        : '';
+      if (shouldRequirePasskey && effectivePasskey.length < 4) {
         return res.status(400).json({ error: 'Temporary password must be at least 4 characters.' });
       }
 
       const expiryDate = resolveExpiryDate({ expiresAt, durationHours });
-      const passkeyData = hashSharePasskey(effectivePasskey);
+      const passkeyData = shouldRequirePasskey ? hashSharePasskey(effectivePasskey) : { salt: '', hash: '' };
       const wrappedPreview = `KEY-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
       const grant = await Share.create({
@@ -502,7 +654,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         keyStatus: 'wrapped',
         wrappedAesKeyPreview: wrappedPreview,
         receiptHash: `0x${crypto.createHash('sha256').update(`${file._id}:${recipient.email}:${Date.now()}`).digest('hex').slice(0, 16)}`,
-        passkeyRequired: true,
+        passkeyRequired: shouldRequirePasskey,
         sharePasskeySalt: passkeyData.salt,
         sharePasskeyHash: passkeyData.hash,
         expiresAt: expiryDate,
@@ -519,7 +671,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         actorRole: 'Owner',
         outcome: 'Success',
       });
-      recordActivity(req.authUser.id, `Shared ${file.originalName} with ${recipient.email}`, 'Security', 'Success', req);
+      recordActivity?.(req.authUser.id, `Shared ${file.originalName} with ${recipient.email}`, 'Security', 'Success', req);
 
       res.status(201).json({
         grant: serializeShare(grant),
@@ -562,7 +714,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         return res.status(400).json({ error: 'Expiry date/time must be in the future.' });
       }
 
-      const appUrl = resolveAppUrl(req);
+      const appUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
       const cleanCustomPasskey = String(sharePasskey || '').trim();
       if (cleanCustomPasskey && cleanCustomPasskey.length < 4) {
         return res.status(400).json({ error: 'Temporary password must be at least 4 characters.' });
@@ -576,7 +728,6 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         const cleanEmail = String(rawEmail || '').trim().toLowerCase();
         if (!cleanEmail || cleanEmail === req.authUser.email.toLowerCase()) continue;
 
-        // Unique temporary password per receiver (never the original file password)
         const tempPassword =
           cleanCustomPasskey && emails.length === 1
             ? cleanCustomPasskey
@@ -676,7 +827,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         return res.status(400).json({ error: 'Add at least one valid recipient email other than your own.' });
       }
 
-      recordActivity(req.authUser.id, `Shared ${file.originalName} via email`, 'Security', 'Success', req);
+      recordActivity?.(req.authUser.id, `Shared ${file.originalName} via email`, 'Security', 'Success', req);
       res.status(201).json({
         shares: createdShares,
         issuedCredentials,
@@ -700,9 +851,10 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
 
   // 6. List shares received by current user (auto-links recipientId on first login)
   app.get('/api/shares/with-me', requireAuth, async (req, res) => {
-    const email = req.authUser.email.toLowerCase();
+    const email = String(req.authUser.email || '').trim().toLowerCase();
+    const emailRegex = new RegExp('^' + email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
     const docs = await Share.find({
-      $or: [{ recipientId: req.authUser.id }, { recipientEmail: email }],
+      $or: [{ recipientId: req.authUser.id }, { recipientEmail: emailRegex }],
     })
       .sort({ createdAt: -1 })
       .lean();
@@ -1173,4 +1325,36 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
       })),
     });
   });
+
+  app.get('/api/shares/:id/office-preview', requireAuth, async (req, res) => {
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
+
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+
+      const plainBuffer = await readDecryptedFileBuffer(file);
+      if (!plainBuffer) {
+        return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
+      }
+
+      const parsed = extractOfficePreviewData(plainBuffer, file.originalName);
+      if (!parsed) {
+        return res.status(400).json({ error: 'Not a supported Office document.' });
+      }
+      res.json(parsed);
+    } catch (err) {
+      res.status(500).json({ error: err.message || 'Could not extract document preview.' });
+    }
+  });
 };
+
+
+const editUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});

@@ -90,6 +90,32 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '15mb' }));
 
+const HANDLE_REGEX = /^[a-z0-9._]{3,24}$/;
+
+function normalizeHandle(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._]/g, '')
+    .slice(0, 24);
+}
+
+async function generateUniqueHandle(baseInput, excludeUserId = '') {
+  const base = normalizeHandle(baseInput).replace(/^[._]+|[._]+$/g, '') || 'cryptouser';
+  let candidate = base.length >= 3 ? base.slice(0, 24) : (base + 'user').slice(0, 24);
+  let suffix = 1;
+  while (true) {
+    const existing = await User.findOne({ handle: candidate }).select('id').lean();
+    if (!existing || (excludeUserId && existing.id === excludeUserId)) {
+      return candidate;
+    }
+    suffix += 1;
+    const tag = String(suffix);
+    candidate = base.slice(0, 24 - tag.length) + tag;
+  }
+}
+
 const EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 const DISPOSABLE_DOMAINS = new Set([
   'mailinator.com',
@@ -293,7 +319,7 @@ app.get('/api/auth/status', async (_req, res) => {
 });
 
 app.post('/api/auth/register', async (req, res) => {
-  const { fullName, email, password } = req.body || {};
+  const { fullName, email, password, username, handle } = req.body || {};
   const cleanName = typeof fullName === 'string' ? fullName.trim() : '';
   const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (cleanName.length < 2) return res.status(400).json({ error: 'Full name is required.' });
@@ -304,6 +330,18 @@ app.post('/api/auth/register', async (req, res) => {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
 
+  const requestedHandle = normalizeHandle(username || handle || '');
+  if (username || handle) {
+    if (!HANDLE_REGEX.test(requestedHandle)) {
+      return res.status(400).json({ error: 'Username must be 3-24 characters (letters, numbers, dots, underscores).' });
+    }
+    const taken = await User.findOne({ handle: requestedHandle }).select('id').lean();
+    if (taken) {
+      return res.status(409).json({ error: 'That username is already taken. Try another one.' });
+    }
+  }
+  const assignedHandle = requestedHandle || (await generateUniqueHandle(cleanName || cleanEmail.split('@')[0]));
+
   const existing = await User.findOne({ email: cleanEmail });
   if (existing) return res.status(409).json({ error: 'Email already registered.' });
 
@@ -313,7 +351,7 @@ app.post('/api/auth/register', async (req, res) => {
   const newUser = await User.create({
     id: `usr-${crypto.randomUUID().slice(0, 8)}`,
     fullName: cleanName,
-    handle: cleanName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) || 'cryptouser',
+    handle: assignedHandle,
     email: cleanEmail,
     role: isFirstUser ? 'Admin' : 'User',
     department: 'Authentication & Platform',
@@ -381,14 +419,19 @@ app.post('/api/auth/resend-otp', async (req, res) => {
 });
 
 app.post('/api/auth/login', async (req, res) => {
-  const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+  const rawIdentifier = String(req.body?.identifier || req.body?.email || req.body?.username || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  if (!EMAIL_REGEX.test(cleanEmail)) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  const isEmail = rawIdentifier.includes('@') && EMAIL_REGEX.test(rawIdentifier);
+  const cleanHandle = normalizeHandle(rawIdentifier);
+  if (!rawIdentifier || (!isEmail && !HANDLE_REGEX.test(cleanHandle))) {
+    return res.status(400).json({ error: 'Please enter a valid email address or @username.' });
   }
-  const user = await User.findOne({ email: cleanEmail });
+  const user = isEmail
+    ? await User.findOne({ email: rawIdentifier })
+    : await User.findOne({ handle: cleanHandle });
+  const cleanEmail = user?.email || rawIdentifier;
   if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
+    return res.status(401).json({ error: 'Invalid username/email or password.' });
   }
   if (!user.emailVerified) {
     try {
@@ -514,7 +557,17 @@ app.put('/api/profile', requireAuth, async (req, res) => {
   const user = req.authUser;
   const { fullName, handle, department, bio } = req.body || {};
   if (typeof fullName === 'string' && fullName.trim()) user.fullName = fullName.trim();
-  if (typeof handle === 'string' && handle.trim()) user.handle = handle.trim().replace(/^@/, '');
+  if (typeof handle === 'string' && handle.trim()) {
+    const nextHandle = normalizeHandle(handle);
+    if (!HANDLE_REGEX.test(nextHandle)) {
+      return res.status(400).json({ error: 'Username must be 3-24 characters (letters, numbers, dots, underscores).' });
+    }
+    const taken = await User.findOne({ handle: nextHandle, id: { $ne: user.id } }).select('id').lean();
+    if (taken) {
+      return res.status(409).json({ error: 'That username is already taken.' });
+    }
+    user.handle = nextHandle;
+  }
   if (typeof department === 'string') user.department = department.trim();
   if (typeof bio === 'string') user.bio = bio.trim();
   await user.save();

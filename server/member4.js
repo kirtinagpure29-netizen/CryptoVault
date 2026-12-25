@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import express from 'express';
 import mongoose from 'mongoose';
 import File from './models/File.js';
 import { User } from './models/User.js';
@@ -12,6 +13,10 @@ import {
     readStoredFileBuffer,
     saveBufferToGridFS,
 } from './utils/storage.js';
+import {
+    recordFileHashOnChain,
+    verifyFileHashOnChain,
+} from './utils/blockchainService.js';
 
 const PBKDF2_ITERATIONS = 100000;
 const KEY_BYTES = 32;
@@ -44,15 +49,13 @@ const blockchainLedgerSchema = new mongoose.Schema(
         fileName: { type: String, required: true },
         ownerEmail: { type: String, required: true },
         sha256Hash: { type: String, required: true },
-        txHash: { type: String, required: true },
-        blockNumber: { type: Number, required: true },
-        contractAddress: {
-            type: String,
-            default: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-        },
-        network: { type: String, default: 'Ethereum Sepolia / Hardhat' },
+        txHash: { type: String, default: '' },
+        blockNumber: { type: Number, default: null },
+        contractAddress: { type: String, default: '' },
+        network: { type: String, default: 'Off-chain' },
+        etherscanUrl: { type: String, default: '' },
         version: { type: Number, default: 1 },
-        status: { type: String, default: 'Confirmed' },
+        status: { type: String, default: 'Pending / Unconfigured' },
     },
     { timestamps: true }
 );
@@ -78,7 +81,7 @@ const fileVersionSchema = new mongoose.Schema(
         versionNumber: { type: Number, required: true },
         sha256Hash: { type: String, required: true },
         appDataRef: { type: String, required: true },
-        txHash: { type: String, required: true },
+        txHash: { type: String, default: '' },
         status: { type: String, enum: ['Active', 'Archived', 'Restored'], default: 'Active' },
     },
     { timestamps: true }
@@ -117,8 +120,8 @@ function encryptAesGcm(buffer, passkey) {
 
 async function readEncryptedBuffer(meta) {
     if (meta.encryptedGridFsId) {
-        const buf = await readGridFsBuffer(meta.encryptedGridFsId);
-        if (buf) return buf;
+        const gridBuf = await readGridFsBuffer(meta.encryptedGridFsId);
+        if (gridBuf) return gridBuf;
     }
     if (meta.encryptedDiskName) {
         const diskPath = path.join(uploadDir, meta.encryptedDiskName);
@@ -161,9 +164,12 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
         const fileId = fileDoc.vaultFileId;
         const fileName = fileDoc.originalName;
         const originalSha256 = sha256Hex(rawBuffer);
-        const totalLedger = await BlockchainLedger.countDocuments();
-        const blockNumber = 542200 + totalLedger + 1;
-        const txHash = '0x' + crypto.randomBytes(32).toString('hex');
+        const chainRes = await recordFileHashOnChain(fileId, originalSha256);
+
+        const vaultRef =
+            fileDoc.gridFsId
+                ? `gridfs_${fileDoc.gridFsId}`
+                : `vault_ref_${fileId}_v1`;
 
         if (passkey && String(passkey).trim().length >= 4) {
             const { encryptedBuffer, saltHex, nonceHex, authTagHex } = encryptAesGcm(
@@ -172,12 +178,16 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
             );
 
             let encryptedBase64 = '';
-            let encryptedDiskName = '';
+            let encryptedGridFsId = '';
             if (encryptedBuffer.length <= INLINE_MONGO_LIMIT) {
                 encryptedBase64 = encryptedBuffer.toString('base64');
             } else {
-                encryptedDiskName = `enc_${fileId}.bin`;
-                fs.writeFileSync(path.join(uploadDir, encryptedDiskName), encryptedBuffer);
+                encryptedGridFsId = await saveBufferToGridFS(
+                    encryptedBuffer,
+                    `enc_${fileId}.bin`,
+                    'application/octet-stream',
+                    { fileId, ownerId: user.id }
+                );
             }
 
             await Promise.all([
@@ -196,7 +206,8 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                         authTagHex,
                         originalSha256,
                         encryptedBase64,
-                        encryptedDiskName,
+                        encryptedDiskName: '',
+                        encryptedGridFsId,
                         status: 'Encrypted',
                     },
                     { upsert: true, new: true }
@@ -206,10 +217,13 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                     fileName,
                     ownerEmail: user.email,
                     sha256Hash: originalSha256,
-                    txHash,
-                    blockNumber,
+                    txHash: chainRes.txHash,
+                    blockNumber: chainRes.blockNumber,
+                    contractAddress: chainRes.contractAddress,
+                    network: chainRes.network,
+                    etherscanUrl: chainRes.etherscanUrl,
                     version: 1,
-                    status: 'Confirmed',
+                    status: chainRes.status,
                 }),
                 FileVersionRecord.create({
                     fileId,
@@ -217,8 +231,8 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                     ownerEmail: user.email,
                     versionNumber: 1,
                     sha256Hash: originalSha256,
-                    appDataRef: `gdrive_appdata_${fileId}_v1`,
-                    txHash,
+                    appDataRef: vaultRef,
+                    txHash: chainRes.txHash,
                     status: 'Active',
                 }),
                 addSecurityLog({
@@ -228,7 +242,10 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                     fileName,
                     action: 'ENCRYPTION',
                     severity: 'SUCCESS',
-                    details: `Auto-encrypted during upload (AES-256-GCM) & anchored at Block #${blockNumber}`,
+                    details:
+                        chainRes.status === 'Confirmed'
+                            ? `Auto-encrypted (AES-256-GCM) & anchored on Ethereum Sepolia (Block #${chainRes.blockNumber})`
+                            : 'Auto-encrypted (AES-256-GCM); blockchain proof pending/off-chain.',
                 }),
             ]);
             return;
@@ -240,10 +257,13 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                 fileName,
                 ownerEmail: user.email,
                 sha256Hash: originalSha256,
-                txHash,
-                blockNumber,
+                txHash: chainRes.txHash,
+                blockNumber: chainRes.blockNumber,
+                contractAddress: chainRes.contractAddress,
+                network: chainRes.network,
+                etherscanUrl: chainRes.etherscanUrl,
                 version: 1,
-                status: 'Confirmed',
+                status: chainRes.status,
             }),
             FileVersionRecord.create({
                 fileId,
@@ -251,8 +271,8 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
                 ownerEmail: user.email,
                 versionNumber: 1,
                 sha256Hash: originalSha256,
-                appDataRef: `gdrive_appdata_${fileId}_v1`,
-                txHash,
+                appDataRef: vaultRef,
+                txHash: chainRes.txHash,
                 status: 'Active',
             }),
             addSecurityLog({
@@ -271,8 +291,10 @@ export async function syncUploadedFileToMember4({ fileDoc, rawBuffer, passkey, u
 }
 
 export function registerMember4Routes(app, requireAuth, recordActivity) {
+    const securityRouter = express.Router();
+
     // 1. Encryption Status + Live Stats
-    app.get('/api/security/encryption-status', requireAuth, async (req, res) => {
+    securityRouter.get('/encryption-status', async (req, res) => {
         try {
             const [encryptedDocs, uploadedFiles, alertCount, totalUsers] = await Promise.all([
                 Member4CryptoMeta.find(ownerFilter(req))
@@ -314,8 +336,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 1B. Fast Encrypt & Anchor
-    app.post('/api/security/encrypt', requireAuth, async (req, res) => {
+    // 1B. Encrypt & Anchor on Ethereum Sepolia
+    securityRouter.post('/encrypt', async (req, res) => {
         try {
             const { fileName, fileContentBase64, passkey, existingVaultFileId } = req.body || {};
             if (!passkey || passkey.length < 4) {
@@ -336,7 +358,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 }
                 rawBuf = await readStoredFileBuffer(existingFile);
                 if (!rawBuf) {
-                    return res.status(404).json({ error: 'Uploaded file binary is missing on server.' });
+                    return res.status(404).json({ error: 'Uploaded file binary is missing in storage.' });
                 }
                 finalFileName = existingFile.originalName;
                 fileId = existingFile.vaultFileId;
@@ -351,7 +373,6 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
             const { encryptedBuffer, saltHex, nonceHex, authTagHex } = encryptAesGcm(rawBuf, passkey);
 
             let encryptedBase64 = '';
-            let encryptedDiskName = '';
             let encryptedGridFsId = '';
             if (encryptedBuffer.length <= INLINE_MONGO_LIMIT) {
                 encryptedBase64 = encryptedBuffer.toString('base64');
@@ -360,18 +381,17 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                     encryptedBuffer,
                     `enc_${fileId}.bin`,
                     'application/octet-stream',
-                    { fileId, kind: 'member4_encrypted' }
+                    { fileId, ownerId: req.authUser.id }
                 );
             }
 
-            const [latestVersion, totalLedger] = await Promise.all([
+            const [latestVersion, chainRes] = await Promise.all([
                 FileVersionRecord.countDocuments({ fileId }),
-                BlockchainLedger.countDocuments(),
+                recordFileHashOnChain(fileId, originalSha256),
             ]);
 
             const nextVersion = latestVersion + 1;
-            const txHash = '0x' + crypto.randomBytes(32).toString('hex');
-            const blockNumber = 542200 + totalLedger + 1;
+            const vaultRef = `vault_ref_${fileId}_v${nextVersion}`;
 
             await Promise.all([
                 Member4CryptoMeta.findOneAndUpdate(
@@ -389,7 +409,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                         authTagHex,
                         originalSha256,
                         encryptedBase64,
-                        encryptedDiskName,
+                        encryptedDiskName: '',
                         encryptedGridFsId,
                         status: 'Encrypted',
                     },
@@ -400,10 +420,13 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                     fileName: finalFileName,
                     ownerEmail: req.authUser.email,
                     sha256Hash: originalSha256,
-                    txHash,
-                    blockNumber,
+                    txHash: chainRes.txHash,
+                    blockNumber: chainRes.blockNumber,
+                    contractAddress: chainRes.contractAddress,
+                    network: chainRes.network,
+                    etherscanUrl: chainRes.etherscanUrl,
                     version: nextVersion,
-                    status: 'Confirmed',
+                    status: chainRes.status,
                 }),
                 FileVersionRecord.updateMany({ fileId }, { $set: { status: 'Archived' } }).then(() =>
                     FileVersionRecord.create({
@@ -412,8 +435,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                         ownerEmail: req.authUser.email,
                         versionNumber: nextVersion,
                         sha256Hash: originalSha256,
-                        appDataRef: `gdrive_appdata_${fileId}_v${nextVersion}`,
-                        txHash,
+                        appDataRef: vaultRef,
+                        txHash: chainRes.txHash,
                         status: 'Active',
                     })
                 ),
@@ -426,25 +449,38 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 fileName: finalFileName,
                 action: 'ENCRYPTION',
                 severity: 'SUCCESS',
-                details: `Encrypted with PBKDF2 + AES-256-GCM; anchored at Block #${blockNumber}`,
+                details:
+                    chainRes.status === 'Confirmed'
+                        ? `Encrypted with PBKDF2 + AES-256-GCM; anchored on Ethereum Sepolia (Block #${chainRes.blockNumber})`
+                        : 'Encrypted with PBKDF2 + AES-256-GCM; blockchain proof pending/off-chain.',
             }).catch(() => { });
             recordActivity(req.authUser.id, `Encrypted ${finalFileName}`, 'Security', 'Success', req);
 
-            res.status(201).json({ fileId, fileName: finalFileName, originalSha256, txHash, blockNumber });
+            res.status(201).json({
+                fileId,
+                fileName: finalFileName,
+                originalSha256,
+                txHash: chainRes.txHash,
+                blockNumber: chainRes.blockNumber,
+                etherscanUrl: chainRes.etherscanUrl,
+                network: chainRes.network,
+                status: chainRes.status,
+            });
         } catch (err) {
             res.status(500).json({ error: err.message || 'Encryption failed.' });
         }
     });
 
     // 2. Passkey Verification Page
-    app.post('/api/security/verify-passkey', requireAuth, async (req, res) => {
+    securityRouter.post('/verify-passkey', async (req, res) => {
         try {
             const { fileId, passkey } = req.body || {};
             const meta = await Member4CryptoMeta.findOne({ fileId, ...ownerFilter(req) }).lean();
             if (!meta) return res.status(404).json({ error: 'Encrypted file not found.' });
 
             try {
-                decryptAesGcm(await readEncryptedBuffer(meta), String(passkey || ''), meta);
+                const encBuf = await readEncryptedBuffer(meta);
+                decryptAesGcm(encBuf, String(passkey || ''), meta);
                 addSecurityLog({
                     userId: req.authUser.id,
                     userEmail: req.authUser.email,
@@ -473,7 +509,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 3. Decryption + Integrity Verification Page
-    app.post('/api/security/decrypt', requireAuth, async (req, res) => {
+    securityRouter.post('/decrypt', async (req, res) => {
         try {
             const { fileId, passkey } = req.body || {};
             const [meta, chainRec] = await Promise.all([
@@ -484,7 +520,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
 
             let decryptedBuf;
             try {
-                decryptedBuf = decryptAesGcm(await readEncryptedBuffer(meta), String(passkey || ''), meta);
+                const encBuf = await readEncryptedBuffer(meta);
+                decryptedBuf = decryptAesGcm(encBuf, String(passkey || ''), meta);
             } catch {
                 addSecurityLog({
                     userId: req.authUser.id,
@@ -509,7 +546,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 action: integrityMatch ? 'DECRYPTION_SUCCESS' : 'INTEGRITY_TAMPERED',
                 severity: integrityMatch ? 'SUCCESS' : 'ALERT',
                 details: integrityMatch
-                    ? `Decrypted & verified against Blockchain Tx ${chainRec.txHash.slice(0, 14)}...`
+                    ? 'Decrypted & verified against recorded SHA-256 fingerprint.'
                     : 'Integrity mismatch detected during decryption!',
             }).catch(() => { });
 
@@ -524,6 +561,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 computedSha256,
                 blockchainSha256: chainRec.sha256Hash,
                 txHash: chainRec.txHash,
+                etherscanUrl: chainRec.etherscanUrl || '',
                 decryptedBase64: decryptedBuf.toString('base64'),
             });
         } catch (err) {
@@ -531,8 +569,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 4. Instant File Integrity Verification
-    app.post('/api/security/verify-integrity', requireAuth, async (req, res) => {
+    // 4. Real On-Chain + Database File Integrity Verification
+    securityRouter.post('/verify-integrity', async (req, res) => {
         try {
             const { fileId, localSha256: clientSha256, fileContentBase64 } = req.body || {};
             const localSha256 = clientSha256
@@ -545,10 +583,16 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 return res.status(400).json({ error: 'Please select a file to verify.' });
             }
 
-            const chainRec = await BlockchainLedger.findOne({ fileId }).sort({ version: -1 }).lean();
+            const [chainRec, onChain] = await Promise.all([
+                BlockchainLedger.findOne({ fileId }).sort({ version: -1 }).lean(),
+                verifyFileHashOnChain(fileId, localSha256),
+            ]);
 
             if (chainRec) {
-                const isMatch = localSha256 === chainRec.sha256Hash;
+                const isMatch = onChain.verifiedOnChain
+                    ? onChain.matches && localSha256 === chainRec.sha256Hash
+                    : localSha256 === chainRec.sha256Hash;
+
                 addSecurityLog({
                     userId: req.authUser.id,
                     userEmail: req.authUser.email,
@@ -557,12 +601,19 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                     action: isMatch ? 'INTEGRITY_VERIFIED' : 'INTEGRITY_TAMPERED',
                     severity: isMatch ? 'SUCCESS' : 'ALERT',
                     details: isMatch
-                        ? 'SHA-256 hash matches immutable blockchain record.'
-                        : 'WARNING: File content hash does NOT match blockchain record!',
+                        ? onChain.verifiedOnChain
+                            ? 'SHA-256 verified directly on Ethereum Sepolia smart contract.'
+                            : 'SHA-256 matches recorded ledger hash.'
+                        : 'WARNING: File content hash does NOT match recorded hash!',
                 }).catch(() => { });
 
                 return res.json({
                     isMatch,
+                    verifiedOnChain: onChain.verifiedOnChain,
+                    onChainMatches: onChain.matches,
+                    onChainTimestamp: onChain.timestamp,
+                    recordedBy: onChain.recordedBy,
+                    etherscanUrl: chainRec.etherscanUrl || '',
                     fileName: chainRec.fileName,
                     localSha256,
                     blockchainSha256: chainRec.sha256Hash,
@@ -585,17 +636,20 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 action: isMatch ? 'INTEGRITY_VERIFIED' : 'INTEGRITY_TAMPERED',
                 severity: isMatch ? 'SUCCESS' : 'ALERT',
                 details: isMatch
-                    ? 'SHA-256 matches uploaded MongoDB file integrity root.'
+                    ? 'SHA-256 matches uploaded file integrity root.'
                     : 'WARNING: Uploaded file integrity root mismatch!',
             }).catch(() => { });
 
             res.json({
                 isMatch,
+                verifiedOnChain: onChain.verifiedOnChain,
+                onChainMatches: onChain.matches,
+                etherscanUrl: '',
                 fileName: uploadedFile.originalName,
                 localSha256,
                 blockchainSha256: uploadedFile.integrityRoot,
                 txHash: uploadedFile.txHash,
-                blockNumber: 'MongoDB Anchored',
+                blockNumber: null,
             });
         } catch (err) {
             res.status(500).json({ error: err.message });
@@ -603,7 +657,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 5. Blockchain Transaction History Page
-    app.get('/api/security/blockchain-history', requireAuth, async (req, res) => {
+    securityRouter.get('/blockchain-history', async (req, res) => {
         try {
             const [ledgerDocs, uploadedFiles] = await Promise.all([
                 BlockchainLedger.find({ ownerEmail: req.authUser.email }).sort({ createdAt: -1 }).lean(),
@@ -618,17 +672,30 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                     fileId: f.vaultFileId,
                     fileName: f.originalName,
                     sha256Hash: f.integrityRoot,
-                    txHash: f.txHash,
-                    blockNumber: 'Anchored',
-                    network: 'CryptoVault Registry',
-                    status: f.integrityStatus === 'Verified' ? 'Confirmed' : 'Alert',
+                    txHash: f.txHash || '',
+                    blockNumber: null,
+                    network: 'Off-chain (Legacy)',
+                    etherscanUrl: '',
+                    status: 'Off-chain (Legacy)',
                 }));
 
+            const formattedLedger = ledgerDocs.map((d) => {
+                const isSepolia =
+                    d.network === 'Ethereum Sepolia' && /^0x[0-9a-fA-F]{64}$/.test(d.txHash || '');
+                return {
+                    ...d,
+                    id: d._id.toString(),
+                    network: isSepolia ? 'Ethereum Sepolia' : 'Off-chain (Legacy)',
+                    blockNumber: isSepolia ? d.blockNumber : null,
+                    etherscanUrl: isSepolia
+                        ? d.etherscanUrl || `https://sepolia.etherscan.io/tx/${d.txHash}`
+                        : '',
+                    status: isSepolia ? d.status : 'Off-chain (Legacy)',
+                };
+            });
+
             res.json({
-                records: [
-                    ...ledgerDocs.map((d) => ({ ...d, id: d._id.toString() })),
-                    ...fileEntries,
-                ],
+                records: [...formattedLedger, ...fileEntries],
             });
         } catch (err) {
             res.status(500).json({ error: err.message });
@@ -636,7 +703,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 6. Security Activity Logs Page
-    app.get('/api/security/logs', requireAuth, async (req, res) => {
+    securityRouter.get('/logs', async (req, res) => {
         try {
             const logs = await SecurityAuditLog.find({ userEmail: req.authUser.email })
                 .sort({ createdAt: -1 })
@@ -659,7 +726,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
     });
 
     // 7. File Version History & Recovery Page
-    app.get('/api/security/versions', requireAuth, async (req, res) => {
+    securityRouter.get('/versions', async (req, res) => {
         try {
             const versions = await FileVersionRecord.find({ ownerEmail: req.authUser.email })
                 .sort({ createdAt: -1 })
@@ -680,7 +747,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    app.post('/api/security/versions/restore/:versionId', requireAuth, async (req, res) => {
+    securityRouter.post('/versions/restore/:versionId', async (req, res) => {
         try {
             const target = await FileVersionRecord.findOne({
                 _id: req.params.versionId,
@@ -702,7 +769,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 fileName: target.fileName,
                 action: 'VERSION_RESTORED',
                 severity: 'INFO',
-                details: `Restored v${target.versionNumber} from Google Drive hidden AppData (${target.appDataRef}).`,
+                details: `Restored v${target.versionNumber} (${target.appDataRef}).`,
             }).catch(() => { });
             recordActivity(
                 req.authUser.id,
@@ -720,8 +787,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 7B. Delete File Version
-    app.delete('/api/security/versions/:versionId', requireAuth, async (req, res) => {
+    securityRouter.delete('/versions/:versionId', async (req, res) => {
         try {
             const deleted = await FileVersionRecord.findOneAndDelete({
                 _id: req.params.versionId,
@@ -745,17 +811,15 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 8. Fast Delete Single File
-    app.delete('/api/security/files/:fileId', requireAuth, async (req, res) => {
+    // 8. Delete Single File (GridFS + Disk + Meta)
+    securityRouter.delete('/files/:fileId', async (req, res) => {
         try {
             const { fileId } = req.params;
             const [cryptoDoc, uploadedFile] = await Promise.all([
                 Member4CryptoMeta.findOne({ fileId, ...ownerFilter(req) })
                     .select('_id fileName encryptedDiskName encryptedGridFsId')
                     .lean(),
-                File.findOne({ vaultFileId: fileId, ...ownerFilter(req) })
-                    .select('_id originalName storedName gridFsId')
-                    .lean(),
+                File.findOne({ vaultFileId: fileId, ...ownerFilter(req) }).lean(),
             ]);
 
             if (!cryptoDoc && !uploadedFile) {
@@ -798,8 +862,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
         }
     });
 
-    // 9. Fast Batch Bulk Delete Selected Files
-    app.post('/api/security/files/bulk-delete', requireAuth, async (req, res) => {
+    // 9. Bulk Delete Selected Files (GridFS + Disk + Meta)
+    securityRouter.post('/files/bulk-delete', async (req, res) => {
         try {
             const fileIds = Array.isArray(req.body?.fileIds) ? req.body.fileIds : [];
             if (fileIds.length === 0) {
@@ -810,9 +874,7 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 Member4CryptoMeta.find({ fileId: { $in: fileIds }, ...ownerFilter(req) })
                     .select('_id fileId fileName encryptedDiskName encryptedGridFsId')
                     .lean(),
-                File.find({ vaultFileId: { $in: fileIds }, ...ownerFilter(req) })
-                    .select('_id vaultFileId originalName storedName gridFsId')
-                    .lean(),
+                File.find({ vaultFileId: { $in: fileIds }, ...ownerFilter(req) }).lean(),
             ]);
 
             const foundIds = new Set([
@@ -824,17 +886,18 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
                 return res.status(404).json({ error: 'No matching files found to delete.' });
             }
 
+            await Promise.all([
+                ...cryptoDocs
+                    .filter((d) => d.encryptedGridFsId)
+                    .map((d) => deleteGridFsById(d.encryptedGridFsId)),
+                ...uploadedFiles.map((f) => deleteStoredFile(f)),
+            ]);
+
             for (const d of cryptoDocs) {
-                if (d.encryptedGridFsId) {
-                    await deleteGridFsById(d.encryptedGridFsId);
-                }
                 if (d.encryptedDiskName) {
                     const encPath = path.join(uploadDir, d.encryptedDiskName);
                     if (fs.existsSync(encPath)) fs.unlink(encPath, () => { });
                 }
-            }
-            for (const f of uploadedFiles) {
-                await deleteStoredFile(f);
             }
 
             const idList = Array.from(foundIds);
@@ -874,4 +937,8 @@ export function registerMember4Routes(app, requireAuth, recordActivity) {
             res.status(500).json({ error: err.message || 'Bulk delete failed.' });
         }
     });
+
+    // Mount on /api/security (and keep /api/member4 compatible)
+    app.use('/api/security', requireAuth, securityRouter);
+    app.use('/api/member4', requireAuth, securityRouter);
 }
