@@ -117,6 +117,14 @@ const fileSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    driveSalt: {
+      type: String,
+      default: '',
+    },
+    wrappedDriveKey: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true }
 );

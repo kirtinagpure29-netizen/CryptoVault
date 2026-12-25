@@ -55,6 +55,7 @@ export default function DownloadConfirmationPage({
   const [connecting, setConnecting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [driveResult, setDriveResult] = useState(
     currentFile.uploadedToDrive && currentFile.driveWebViewLink
       ? {
@@ -101,10 +102,12 @@ export default function DownloadConfirmationPage({
         : null
     );
     setErrorMsg('');
+    setSuccessMsg('');
   }, [currentFile.id, currentFile.mongoId]);
 
   const handleConnectDrive = async () => {
     setErrorMsg('');
+    setSuccessMsg('');
     setConnecting(true);
     try {
       const data = await driveApi.getAuthUrl();
@@ -119,7 +122,9 @@ export default function DownloadConfirmationPage({
 
   const handleUploadToDrive = async () => {
     if (!currentFile.mongoId || uploading) return;
+    const isReupload = Boolean(driveResult);
     setErrorMsg('');
+    setSuccessMsg('');
     setUploading(true);
     try {
       const res = await fileApi.uploadToDrive(currentFile.mongoId);
@@ -127,6 +132,11 @@ export default function DownloadConfirmationPage({
         driveFileId: res.driveFileId,
         driveWebViewLink: res.driveWebViewLink,
       });
+      setSuccessMsg(
+        isReupload
+          ? 'File re-uploaded to Google Drive successfully!'
+          : 'Encrypted file uploaded to Google Drive successfully!'
+      );
       if (res.file) {
         onUpdateFile?.(res.file);
       }
@@ -141,7 +151,7 @@ export default function DownloadConfirmationPage({
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
         title="Upload Encrypted File to Google Drive"
-        subtitle={`Push the encrypted ciphertext of ${currentFile.name} to your Google Drive vault folder.`}
+        subtitle={`Save the encrypted copy of ${currentFile.name} to your Google Drive vault folder.`}
         actions={
           <>
             <Button variant="secondary" onClick={() => onNavigate?.('files')}>
@@ -165,7 +175,7 @@ export default function DownloadConfirmationPage({
               <h3 style={{ fontSize: '1.08rem' }}>Encrypted File Summary</h3>
             </div>
             <Badge variant="purple">
-              <Lock size={13} /> AES-256-GCM Encrypted
+              <Lock size={13} /> Encrypted File
             </Badge>
           </div>
 
@@ -175,7 +185,7 @@ export default function DownloadConfirmationPage({
           </div>
           <div className="fm-download-row">
             <span className="fm-download-label">Drive File Name</span>
-            <code>{currentFile.name}.enc.txt</code>
+            <code>{currentFile.name}.enc.html</code>
           </div>
           <div className="fm-download-row">
             <span className="fm-download-label">CryptoVault File ID</span>
@@ -201,7 +211,7 @@ export default function DownloadConfirmationPage({
               lineHeight: 1.5,
             }}
           >
-            Only the <strong>unreadable ciphertext</strong> is uploaded to Google Drive. Whenever you open it in Drive, only encrypted text is shown. To decrypt and view the original file, return to CryptoVault (Preview or Decryption tab) and enter your passkey.
+            Only the <strong>encrypted version</strong> is uploaded to Google Drive. Whenever you open it in Google Drive (Chrome/Edge), it shows encrypted text in the background and asks for your passkey to view the file temporarily.
           </div>
         </Card>
 
@@ -252,11 +262,32 @@ export default function DownloadConfirmationPage({
                 >
                   <UploadCloud size={17} />
                   {uploading
-                    ? 'Uploading Ciphertext to Drive...'
+                    ? 'Uploading Encrypted File to Drive...'
                     : driveResult
                     ? 'Re-upload Encrypted File to Drive'
                     : 'Upload to Google Drive'}
                 </Button>
+              </div>
+            )}
+
+            {successMsg && (
+              <div
+                style={{
+                  marginTop: '12px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: '1px solid rgba(16, 185, 129, 0.4)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: '#34D399',
+                  fontSize: '0.82rem',
+                  fontWeight: 500,
+                }}
+              >
+                <CheckCircle2 size={15} />
+                <span>{successMsg}</span>
               </div>
             )}
 
@@ -285,7 +316,7 @@ export default function DownloadConfirmationPage({
                 <h3 style={{ fontSize: '1.02rem' }}>Uploaded to Google Drive</h3>
               </div>
               <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
-                Your encrypted file is now stored in your Google Drive <strong>CryptoVault</strong> folder. Opening it in Drive will display only the unreadable ciphertext.
+                Your encrypted file is stored in your Google Drive <strong>CryptoVault</strong> folder. Open it in Chrome on <strong>drive.google.com</strong> to enter your passkey and view!
               </p>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <Button
