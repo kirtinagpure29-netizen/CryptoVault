@@ -49,6 +49,7 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
     url: null,
     mimeType: '',
     textContent: '',
+    officeData: null,
     loading: false,
   });
   const [unwrappingId, setUnwrappingId] = useState(null);
@@ -68,7 +69,7 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
   const clearPreviewUrl = () => {
     setPreviewState((prev) => {
       if (prev.url) URL.revokeObjectURL(prev.url);
-      return { url: null, mimeType: '', textContent: '', loading: false };
+      return { url: null, mimeType: '', textContent: '', officeData: null, loading: false };
     });
   };
 
@@ -106,21 +107,45 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
     clearPreviewUrl();
     setPreviewState((prev) => ({ ...prev, loading: true }));
     try {
+      const lowerName = String(item.fileName || '').toLowerCase();
+      if (lowerName.endsWith('.pptx') || lowerName.endsWith('.docx')) {
+        const officeData = await shareApi.getOfficePreview(item.id, authSecret);
+        setPreviewState({
+          url: null,
+          mimeType: '',
+          textContent: '',
+          officeData,
+          loading: false,
+        });
+        return;
+      }
+
       const { blob, mimeType } = await shareApi.previewSharedFileBlob(item.id, authSecret);
       const isText =
         mimeType.startsWith('text/') ||
         mimeType.includes('json') ||
-        /\.(txt|md|csv|json|log|js|ts|jsx)$/i.test(item.fileName);
+        /\.(txt|md|csv|json|log|js|ts|jsx)$/i.test(item.fileName || '');
 
       if (isText) {
         const textContent = await blob.text();
-        setPreviewState({ url: null, mimeType, textContent, loading: false });
+        setPreviewState({ url: null, mimeType, textContent, officeData: null, loading: false });
       } else {
-        const url = URL.createObjectURL(blob);
-        setPreviewState({ url, mimeType, textContent: '', loading: false });
+        const isPdfExt = lowerName.endsWith('.pdf');
+        const finalBlob =
+          isPdfExt && !mimeType.includes('pdf')
+            ? new Blob([blob], { type: 'application/pdf' })
+            : blob;
+        const url = URL.createObjectURL(finalBlob);
+        setPreviewState({
+          url,
+          mimeType: isPdfExt ? 'application/pdf' : mimeType,
+          textContent: '',
+          officeData: null,
+          loading: false,
+        });
       }
     } catch (err) {
-      setPreviewState({ url: null, mimeType: '', textContent: '', loading: false });
+      setPreviewState({ url: null, mimeType: '', textContent: '', officeData: null, loading: false });
       setActionError(err.message || 'Unable to load preview.');
     }
   };
@@ -251,9 +276,11 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
       key: 'fileName',
       header: 'File',
       render: (row) => (
-        <div className="min-w-0">
+        <div className="min-w-[180px]">
           <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[210px]">{row.fileName}</p>
-          <p className="text-xs text-[#94A3B8]">{row.sizeLabel}</p>
+          <p className="text-xs text-[#94A3B8]">
+            {row.sizeLabel} · {row.sharedAt}
+          </p>
         </div>
       ),
     },
@@ -324,6 +351,15 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
 
   const canDownload = Boolean(selectedShare?.permissions?.download);
   const canReshare = Boolean(selectedShare?.permissions?.reshare);
+
+  const isImagePreview =
+    previewState.url &&
+    (previewState.mimeType.startsWith('image/') ||
+      /\.(png|jpe?g|gif|webp|svg)$/i.test(selectedShare?.fileName || ''));
+
+  const isPdfPreview =
+    previewState.url &&
+    (previewState.mimeType.includes('pdf') || /\.pdf$/i.test(selectedShare?.fileName || ''));
 
   return (
     <div className="space-y-6">
@@ -497,9 +533,58 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
 
                 {previewState.loading ? (
                   <div className="h-52 rounded-[10px] bg-[#0B0E14] border border-white/10 flex items-center justify-center text-xs text-[#94A3B8]">
-                    Loading preview...
+                    Decrypting and loading preview...
                   </div>
-                ) : previewState.url && previewState.mimeType.startsWith('image/') ? (
+                ) : previewState.officeData?.type === 'pptx' ? (
+                  previewState.officeData.slides?.length ? (
+                    <div className="space-y-3 max-h-[360px] overflow-y-auto pr-1">
+                      {previewState.officeData.slides.map((slide) => (
+                        <div
+                          key={slide.slideNumber}
+                          className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10 space-y-1.5"
+                        >
+                          <p className="text-xs font-semibold text-[#60A5FA]">
+                            Slide {slide.slideNumber}
+                          </p>
+                          {slide.lines?.length ? (
+                            slide.lines.map((line, i) => (
+                              <p key={i} className="text-xs text-[#E2E8F0] leading-relaxed">
+                                {line}
+                              </p>
+                            ))
+                          ) : (
+                            <p className="text-xs text-[#64748B] italic">
+                              Graphic slide (no text content)
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-6 rounded-[10px] bg-[#0B0E14] border border-white/10 text-center space-y-2">
+                      <FileText className="w-7 h-7 text-[#3B82F6] mx-auto" />
+                      <p className="text-xs text-[#94A3B8]">
+                        No readable text found in slides.
+                        {canDownload ? ' Click Download below.' : ''}
+                      </p>
+                    </div>
+                  )
+                ) : previewState.officeData?.type === 'docx' ? (
+                  previewState.officeData.paragraphs?.length ? (
+                    <div className="p-4 rounded-[10px] bg-[#0B0E14] border border-white/10 space-y-2 max-h-[360px] overflow-y-auto">
+                      {previewState.officeData.paragraphs.map((p, idx) => (
+                        <p key={idx} className="text-xs text-[#E2E8F0] leading-relaxed">
+                          {p}
+                        </p>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-6 rounded-[10px] bg-[#0B0E14] border border-white/10 text-center space-y-2">
+                      <FileText className="w-7 h-7 text-[#3B82F6] mx-auto" />
+                      <p className="text-xs text-[#94A3B8]">Document contains no readable text.</p>
+                    </div>
+                  )
+                ) : isImagePreview ? (
                   <div className="rounded-[10px] overflow-hidden bg-[#0B0E14] border border-white/10 p-2 flex justify-center">
                     <img
                       src={previewState.url}
@@ -507,7 +592,7 @@ export const SharedWithMePage = ({ isRefreshing = false, initialShareId = null }
                       className="max-h-[340px] object-contain rounded-[8px]"
                     />
                   </div>
-                ) : previewState.url && previewState.mimeType.includes('pdf') ? (
+                ) : isPdfPreview ? (
                   <iframe
                     src={previewState.url}
                     title={selectedShare.fileName}
