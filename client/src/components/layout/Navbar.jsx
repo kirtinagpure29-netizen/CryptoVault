@@ -247,21 +247,6 @@ export function Navbar({
           )}
         </button>
 
-        {/* Settings Shortcut */}
-        <button
-          type="button"
-          onClick={() => onNavigate?.('settings')}
-          title="Settings"
-          aria-label="Settings"
-          className={`p-2 rounded-[10px] border transition-colors cursor-pointer ${
-            page === 'settings'
-              ? 'bg-[#131720] text-[#F3F4F6] border-white/[0.15]'
-              : 'bg-transparent text-[#9CA3AF] border-white/[0.08] hover:text-[#F3F4F6] hover:bg-white/[0.04]'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-
         {/* User Dropdown */}
         <div ref={userMenuRef} className="relative">
           <button

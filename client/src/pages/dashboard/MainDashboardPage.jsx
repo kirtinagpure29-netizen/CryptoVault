@@ -4,11 +4,9 @@ import {
   FileText,
   FolderOpen,
   HardDrive,
-  Settings,
   ShieldCheck,
 } from 'lucide-react';
 import {
-  Button,
   Card,
   LoadingState,
   PageHeader,
@@ -91,16 +89,6 @@ export function MainDashboardPage({
         kicker="Overview"
         title={`Welcome back, ${firstName}`}
         description="Your encrypted files at a glance."
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onNavigate('settings')}
-            icon={<Settings className="w-4 h-4" />}
-          >
-            Settings
-          </Button>
-        }
       />
 
       {/* 3-Column Vault KPI Row */}

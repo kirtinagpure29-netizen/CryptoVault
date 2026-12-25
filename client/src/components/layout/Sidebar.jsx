@@ -177,7 +177,7 @@ export function Sidebar({
       </nav>
 
       {/* Account Footer */}
-      <div className="p-3 border-t border-white/[0.08] shrink-0">
+      <div className="p-3 border-t border-white/[0.08] shrink-0 space-y-2">
         <div className="flex items-center gap-3 p-2.5 rounded-[10px] bg-[#131720] border border-white/[0.08]">
           <button
             type="button"
@@ -204,18 +204,18 @@ export function Sidebar({
             </div>
           </button>
 
-          {handleSignOut && (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              title="Sign out"
-              aria-label="Sign out"
-              className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#EF4444] hover:bg-[#EF4444]/10 transition-colors cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          )}
         </div>
+
+        {handleSignOut && (
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="w-full h-9 px-3 rounded-[10px] border border-white/[0.08] bg-transparent text-[#CBD5E1] hover:text-[#EF4444] hover:bg-[#EF4444]/10 hover:border-[#EF4444]/25 text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>Sign out</span>
+          </button>
+        )}
       </div>
     </aside>
   );
