@@ -479,6 +479,32 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
   });
 
   // 2. Lookup recipient email
+  app.get('/api/shares/lookup-handle', requireAuth, async (req, res) => {
+    const cleanHandle = String(req.query.handle || req.query.username || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+    if (!cleanHandle || cleanHandle.length < 3) {
+      return res.status(400).json({ error: 'Enter a valid @username (min 3 characters).' });
+    }
+    const matched = await User.findOne({ handle: cleanHandle }).select('id fullName handle email emailVerified').lean();
+    if (!matched) {
+      return res.status(404).json({ error: `No user found with @${cleanHandle}.` });
+    }
+    if (matched.id === req.authUser.id || String(matched.email || '').toLowerCase() === String(req.authUser.email || '').toLowerCase()) {
+      return res.status(400).json({ error: 'You cannot share a file with your own account.' });
+    }
+    return res.json({
+      found: true,
+      recipient: {
+        id: matched.id,
+        name: matched.fullName,
+        handle: matched.handle,
+        emailVerified: Boolean(matched.emailVerified),
+      },
+    });
+  });
+
   app.get('/api/shares/lookup-email', requireAuth, async (req, res) => {
     const email = String(req.query.email || '').trim().toLowerCase();
     if (!email || !email.includes('@')) {

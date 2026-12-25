@@ -226,6 +226,8 @@ export const fileApi = {
 
 export const shareApi = {
   getContext: () => request('/api/shares/context'),
+  lookupHandle: (handle) =>
+    request(`/api/shares/lookup-handle?handle=${encodeURIComponent(String(handle || '').replace(/^@+/, '').trim())}`),
   lookupEmail: (email) =>
     request(`/api/shares/lookup-email?email=${encodeURIComponent(email)}`),
   createShare: (body) =>

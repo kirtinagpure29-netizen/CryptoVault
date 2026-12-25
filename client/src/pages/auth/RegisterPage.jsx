@@ -6,6 +6,7 @@ import { member1Api } from '../../services/api.js';
 
 export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) {
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,6 +32,11 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
       setError('Full name must be at least 2 characters.');
       return;
     }
+    const cleanUsername = username.trim().replace(/^@+/, '').toLowerCase();
+    if (!/^[a-z0-9._]{3,24}$/.test(cleanUsername)) {
+      setError('Username must be 3-24 characters (letters, numbers, dots, underscores).');
+      return;
+    }
     if (!email.trim() || !email.includes('@')) {
       setError('Enter a valid email address.');
       return;
@@ -53,6 +59,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
     try {
       const result = await member1Api.register({
         fullName: fullName.trim(),
+        username: cleanUsername,
         email: email.trim(),
         password,
       });
@@ -94,6 +101,15 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           onChange={(e) => setFullName(e.target.value)}
           leftIcon={<User className="w-4 h-4" />}
           className="h-11 bg-[#0E1117]/80"
+        />
+        <Input
+          label="Username (for login & in-app sharing)"
+          type="text"
+          autoComplete="username"
+          placeholder="e.g. kirti.nagpure"
+          value={username}
+          onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').toLowerCase())}
+          required
         />
 
         <Input

@@ -23,8 +23,9 @@ export function LoginPage({
   const handleSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = email.trim();
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      setError('Enter a valid email address (e.g., name@domain.com).');
+    const isHandle = /^[a-z0-9._]{3,24}$/i.test(cleanEmail.replace(/^@+/, ''));
+    if (!EMAIL_REGEX.test(cleanEmail) && !isHandle) {
+      setError('Enter a valid email address or @username.');
       return;
     }
     if (!password) {
@@ -87,10 +88,10 @@ export function LoginPage({
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Email Address"
-          type="email"
-          autoComplete="email"
-          placeholder="name@company.com"
+          label="Email or @username"
+          type="text"
+          autoComplete="username"
+          placeholder="name@company.com or @username"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           leftIcon={<Mail className="w-4 h-4" />}
