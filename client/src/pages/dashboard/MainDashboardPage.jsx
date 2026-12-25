@@ -1,53 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
-  AlertCircle,
-  Fingerprint,
+  FileText,
   FolderOpen,
-  HardDrive,
-  KeyRound,
   MonitorCheck,
   Settings,
   ShieldCheck,
   Trash2,
-  UploadCloud,
 } from 'lucide-react';
 import {
   Button,
   Card,
   LoadingState,
   PageHeader,
-  Table,
 } from '../../components/ui/index.js';
 import { fileApi, member1Api } from '../../services/api.js';
-
-function formatReadableTime(raw) {
-  if (!raw) return '—';
-  const normalized = String(raw).endsWith(' UTC')
-    ? String(raw).replace(' ', 'T').replace(' UTC', 'Z')
-    : String(raw);
-  const date = new Date(normalized);
-  if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
 
 export function MainDashboardPage({
   user,
   sessions,
-  activities,
   searchQuery = '',
   isLoading,
   onNavigate,
 }) {
-  const [categoryFilter, setCategoryFilter] = useState('All');
-  const [showAllActivity, setShowAllActivity] = useState(false);
-  const [centerTab, setCenterTab] = useState('files'); // 'files' | 'sessions'
   const [vaultFiles, setVaultFiles] = useState([]);
   const [loadingFiles, setLoadingFiles] = useState(true);
   const [localSessions, setLocalSessions] = useState(sessions || []);
@@ -88,24 +65,6 @@ export function MainDashboardPage({
     }
   };
 
-  const filteredActivities = useMemo(() => {
-    const q = (searchQuery || '').trim().toLowerCase();
-    return (activities || []).filter((item) => {
-      const matchesCat =
-        categoryFilter === 'All' || item.category === categoryFilter;
-      const matchesQuery =
-        !q ||
-        item.event?.toLowerCase().includes(q) ||
-        item.category?.toLowerCase().includes(q);
-      return matchesCat && matchesQuery;
-    });
-  }, [activities, searchQuery, categoryFilter]);
-
-  const visibleActivities = useMemo(() => {
-    if (showAllActivity) return filteredActivities;
-    return filteredActivities.slice(0, 5);
-  }, [filteredActivities, showAllActivity]);
-
   const protectionChecks = [
     { label: 'Email Verified', ok: Boolean(user?.emailVerified), target: 'profile' },
     { label: 'Two-Factor Auth', ok: Boolean(user?.twoFactorEnabled), target: 'settings' },
@@ -127,203 +86,51 @@ export function MainDashboardPage({
   const protectedFilesCount = vaultFiles.filter(
     (f) => f.recoveryEnabled || f.airpVerified
   ).length;
-  const recentFiles = vaultFiles.slice(0, 4);
 
-  const columns = [
-    {
-      key: 'event',
-      header: 'Event',
-      sortable: true,
-      sortValue: (row) => row.event,
-      render: (row) => (
-        <div className="min-w-[220px]">
-          <p className="text-sm font-medium text-[#F3F4F6]">{row.event}</p>
-          <p className="text-xs text-[#6B7280] mt-0.5">{row.category}</p>
-        </div>
-      ),
-    },
-    {
-      key: 'outcome',
-      header: 'Status',
-      sortable: true,
-      sortValue: (row) => row.outcome,
-      render: (row) => {
-        const isSuccess = row.outcome === 'Success';
-        const isBlocked = row.outcome === 'Blocked';
-        return (
-          <span className="inline-flex items-center gap-2 text-xs font-medium text-[#D1D5DB]">
-            <span
-              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                isSuccess
-                  ? 'bg-[#10B981]'
-                  : isBlocked
-                  ? 'bg-[#EF4444]'
-                  : 'bg-[#F59E0B]'
-              }`}
-            />
-            <span>{row.outcome}</span>
-          </span>
-        );
-      },
-    },
-    {
-      key: 'timestamp',
-      header: 'Time',
-      align: 'right',
-      sortable: true,
-      sortValue: (row) => row.timestamp,
-      render: (row) => (
-        <span className="text-xs text-[#9CA3AF] whitespace-nowrap">
-          {formatReadableTime(row.timestamp)}
-        </span>
-      ),
-    },
-  ];
+  const recentFiles = useMemo(() => {
+    const q = (searchQuery || '').trim().toLowerCase();
+    const list = q
+      ? vaultFiles.filter((f) =>
+          (f.name || f.fileName || '').toLowerCase().includes(q)
+        )
+      : vaultFiles;
+    return list.slice(0, 6);
+  }, [vaultFiles, searchQuery]);
 
   return (
     <div className="space-y-6 cv-animate-in">
       <PageHeader
         kicker="Overview"
         title={`Welcome back, ${firstName}`}
-        description="Monitor your account security, encrypted vault files, and active device sessions."
+        description="Your encrypted vault, active sessions, and security posture at a glance."
         actions={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => onNavigate('upload')}
-              icon={<UploadCloud className="w-4 h-4 text-[#9CA3AF]" />}
-            >
-              Upload File
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => onNavigate('settings')}
-              icon={<Settings className="w-4 h-4" />}
-            >
-              Security Settings
-            </Button>
-          </>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onNavigate('settings')}
+            icon={<Settings className="w-4 h-4" />}
+          >
+            Security Settings
+          </Button>
         }
       />
 
-      {/* Account & Security Summary */}
-      <div className="rounded-[14px] bg-[#131720] border border-white/[0.08] p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-start sm:items-center gap-4 min-w-0">
-            <div className="w-12 h-12 rounded-[12px] bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-sm font-semibold text-[#60A5FA] shrink-0">
-              {initials}
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold text-[#F3F4F6] truncate">
-                  {fullName}
-                </h2>
-                {user?.role && (
-                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/[0.06] text-[#9CA3AF]">
-                    {user.role}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[#9CA3AF] mt-1 truncate">
-                {user?.email}
-                {user?.handle ? ` · @${user.handle}` : ''}
-                {user?.department ? ` · ${user.department}` : ''}
-              </p>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3.5">
-                {protectionChecks.map((check) => (
-                  <button
-                    key={check.label}
-                    type="button"
-                    onClick={() => onNavigate(check.target)}
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium transition-opacity hover:opacity-80 cursor-pointer ${
-                      check.ok ? 'text-[#10B981]' : 'text-[#F59E0B]'
-                    }`}
-                  >
-                    {check.ok ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    )}
-                    <span>{check.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="w-full lg:w-64 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/[0.08] lg:pl-6 shrink-0">
-            <div className="flex items-center justify-between text-xs mb-2">
-              <span className="font-medium text-[#9CA3AF]">Security Readiness</span>
-              <span className="font-semibold text-[#F3F4F6] tabular-data">
-                {readinessPercent}%
-              </span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-white/[0.06] overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  readinessPercent === 100 ? 'bg-[#10B981]' : 'bg-[#2563EB]'
-                }`}
-                style={{ width: `${readinessPercent}%` }}
-              />
-            </div>
-            <div className="flex items-center justify-between mt-2.5">
-              <span className="text-xs text-[#6B7280]">
-                {passedChecks} of {protectionChecks.length} checks active
-              </span>
-              <button
-                type="button"
-                onClick={() => onNavigate('settings')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer"
-              >
-                <span>Configure</span>
-                <ArrowRight className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 4-Column KPI Strip */}
+      {/* 4-Column KPI Row */}
       {isLoading ? (
         <LoadingState variant="cards" />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <Card padding="md">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-[#9CA3AF]">
-                  Email Verification
-                </p>
-                <p className="text-2xl font-semibold text-[#F3F4F6] mt-2">
-                  {user?.emailVerified ? 'Verified' : 'Pending'}
-                </p>
-                <p
-                  className={`text-xs mt-1.5 ${
-                    user?.emailVerified ? 'text-[#10B981]' : 'text-[#F59E0B]'
-                  }`}
-                >
-                  {user?.emailVerified ? 'OTP confirmed' : 'Verification required'}
-                </p>
-              </div>
-              <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#10B981] shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-            </div>
-          </Card>
-
           <Card padding="md" onClick={() => onNavigate('files')}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#9CA3AF]">
-                  Vault Files
-                </p>
+                <p className="text-xs font-medium text-[#9CA3AF]">Vault Files</p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '—' : vaultFiles.length}
+                  {loadingFiles ? '?' : vaultFiles.length}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
-                  {protectedFilesCount} recovery-protected
+                  {loadingFiles
+                    ? 'Loading...'
+                    : `${protectedFilesCount} recovery-protected`}
                 </p>
               </div>
               <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#3B82F6] shrink-0">
@@ -335,15 +142,11 @@ export function MainDashboardPage({
           <Card padding="md" onClick={() => onNavigate('profile')}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#9CA3AF]">
-                  Active Sessions
-                </p>
+                <p className="text-xs font-medium text-[#9CA3AF]">Active Devices</p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
                   {localSessions.length}
                 </p>
-                <p className="text-xs text-[#6B7280] mt-1.5">
-                  Signed-in devices
-                </p>
+                <p className="text-xs text-[#6B7280] mt-1.5">Signed-in sessions</p>
               </div>
               <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#9CA3AF] shrink-0">
                 <MonitorCheck className="w-4 h-4" />
@@ -351,180 +154,217 @@ export function MainDashboardPage({
             </div>
           </Card>
 
-          <Card padding="md">
+          <Card padding="md" onClick={() => onNavigate('settings')}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-medium text-[#9CA3AF]">
-                  Credential Hash
-                </p>
-                <p className="text-2xl font-semibold text-[#F3F4F6] mt-2">
-                  PBKDF2
+                <p className="text-xs font-medium text-[#9CA3AF]">Security Score</p>
+                <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
+                  {readinessPercent}%
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
-                  SHA-256 · 100k iterations
+                  {passedChecks} of {protectionChecks.length} checks active
                 </p>
               </div>
-              <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#9CA3AF] shrink-0">
-                <HardDrive className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#10B981] shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+            </div>
+          </Card>
+
+          <Card padding="md" onClick={() => onNavigate('profile')}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-[#9CA3AF]">Email Status</p>
+                <p className="text-2xl font-semibold text-[#F3F4F6] mt-2">
+                  {user?.emailVerified ? 'Verified' : 'Pending'}
+                </p>
+                <p
+                  className={`text-xs mt-1.5 ${
+                    user?.emailVerified ? 'text-[#10B981]' : 'text-[#F59E0B]'
+                  }`}
+                >
+                  {user?.emailVerified ? 'OTP confirmed' : 'Verification needed'}
+                </p>
+              </div>
+              <div className="w-9 h-9 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-center text-[#10B981] shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
           </Card>
         </div>
       )}
 
-      {/* Vault & Session Control + Quick Actions */}
+      {/* Main Balanced Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Recent Files (2/3) */}
         <Card
           className="lg:col-span-2"
-          title="Vault & Device Control"
-          subtitle="Recent encrypted files and active signed-in devices."
+          title="Recent Files"
+          subtitle="Latest encrypted files stored in your vault."
           headerAction={
-            <div
-              className="flex items-center gap-1 p-1 rounded-[10px] bg-[#0E1117] border border-white/[0.08]"
-              role="group"
-              aria-label="Switch dashboard control view"
-            >
+            vaultFiles.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCenterTab('files')}
-                className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-colors cursor-pointer ${
-                  centerTab === 'files'
-                    ? 'bg-[#1A202C] text-[#F3F4F6] border border-white/[0.12]'
-                    : 'text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6]'
-                }`}
+                onClick={() => onNavigate('files')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer"
               >
-                Recent Files ({vaultFiles.length})
+                <span>View all</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setCenterTab('sessions')}
-                className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-colors cursor-pointer ${
-                  centerTab === 'sessions'
-                    ? 'bg-[#1A202C] text-[#F3F4F6] border border-white/[0.12]'
-                    : 'text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6]'
-                }`}
-              >
-                Active Devices ({localSessions.length})
-              </button>
-            </div>
+            )
           }
         >
-          {centerTab === 'files' ? (
-            loadingFiles ? (
-              <p className="text-xs text-[#9CA3AF] py-8 text-center">
-                Loading vault files...
+          {loadingFiles ? (
+            <p className="text-xs text-[#9CA3AF] py-12 text-center">
+              Loading your vault files...
+            </p>
+          ) : recentFiles.length === 0 ? (
+            <div className="rounded-[12px] bg-[#0E1117] border border-dashed border-white/[0.10] py-12 px-6 text-center space-y-2">
+              <FolderOpen className="w-6 h-6 text-[#6B7280] mx-auto" />
+              <p className="text-sm font-medium text-[#F3F4F6]">
+                {searchQuery ? 'No matching files' : 'No files in your vault yet'}
               </p>
-            ) : recentFiles.length === 0 ? (
-              <div className="rounded-[12px] bg-[#0E1117] border border-dashed border-white/[0.12] p-6 text-center space-y-3">
-                <UploadCloud className="w-7 h-7 text-[#9CA3AF] mx-auto" />
-                <div>
-                  <p className="text-sm font-semibold text-[#F3F4F6]">
-                    Your encrypted vault is empty
-                  </p>
-                  <p className="text-xs text-[#9CA3AF] mt-1">
-                    Upload your first document to encrypt, enable recovery, and share securely.
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onNavigate('upload')}
-                    icon={<UploadCloud className="w-3.5 h-3.5" />}
+              <p className="text-xs text-[#9CA3AF] max-w-sm mx-auto">
+                {searchQuery
+                  ? 'Try clearing your search query.'
+                  : 'Use the Upload button in the top bar to encrypt and add your first file.'}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {recentFiles.map((file, idx) => {
+                const fileName =
+                  file.name || file.fileName || `Vault File ${idx + 1}`;
+                const isProtected = Boolean(
+                  file.recoveryEnabled || file.airpVerified
+                );
+                return (
+                  <div
+                    key={file.id || file.mongoId || idx}
+                    className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-4"
                   >
-                    Upload First File
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onNavigate('files')}
-                    icon={<FolderOpen className="w-3.5 h-3.5 text-[#9CA3AF]" />}
-                  >
-                    Open My Files
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {recentFiles.map((file, idx) => {
-                  const fileName =
-                    file.name || file.fileName || `Vault File ${idx + 1}`;
-                  const isProtected = Boolean(
-                    file.recoveryEnabled || file.airpVerified
-                  );
-                  return (
-                    <div
-                      key={file.id || file.mongoId || idx}
-                      className="p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-between gap-3"
-                    >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-[9px] bg-[#0E1117] border border-white/[0.07] flex items-center justify-center text-[#9CA3AF] shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-[#F3F4F6] truncate">
                           {fileName}
                         </p>
-                        <p className="text-xs text-[#9CA3AF] mt-0.5">
-                          {file.size || file.formattedSize || 'Encrypted'} ·{' '}
+                        <p className="text-xs text-[#6B7280] mt-0.5 truncate">
+                          {file.size || file.formattedSize || 'Encrypted'} ?{' '}
                           <span
                             className={
                               isProtected ? 'text-[#10B981]' : 'text-[#9CA3AF]'
                             }
                           >
-                            {isProtected ? 'Recovery Protected' : 'Standard Vault'}
+                            {isProtected ? 'Recovery Protected' : 'AES-256-GCM'}
                           </span>
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('files')}
-                        className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#131720] text-[#F3F4F6] hover:bg-[#1A202C] border border-white/[0.10] transition-colors cursor-pointer shrink-0"
-                      >
-                        Manage
-                      </button>
                     </div>
-                  );
-                })}
-                <div className="flex items-center justify-between pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('files')}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer"
-                  >
-                    <span>View all files</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('upload')}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Upload new</span>
-                  </button>
-                </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('files')}
+                      className="px-3 py-1.5 rounded-[8px] text-xs font-medium bg-[#0E1117] text-[#CBD5E1] hover:text-[#F3F4F6] hover:bg-[#1A202C] border border-white/[0.08] transition-colors cursor-pointer shrink-0"
+                    >
+                      Open
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {/* Account & Security (1/3) */}
+        <Card title="Account & Security" subtitle="Identity, checks, and devices.">
+          <div className="space-y-5">
+            {/* Identity */}
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-[10px] bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-xs font-semibold text-[#60A5FA] shrink-0">
+                {initials}
               </div>
-            )
-          ) : (
-            <div className="space-y-2.5">
-              {localSessions.length === 0 ? (
-                <p className="text-xs text-[#9CA3AF] py-8 text-center">
-                  No active device sessions found.
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-[#F3F4F6] truncate">
+                  {fullName}
                 </p>
+                <p className="text-xs text-[#9CA3AF] truncate">
+                  {user?.handle ? `@${user.handle} ? ` : ''}
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+
+            {/* Readiness Bar */}
+            <div>
+              <div className="flex items-center justify-between text-xs mb-1.5">
+                <span className="text-[#9CA3AF]">Security Readiness</span>
+                <span className="font-semibold text-[#F3F4F6] tabular-data">
+                  {readinessPercent}%
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    readinessPercent === 100 ? 'bg-[#10B981]' : 'bg-[#2563EB]'
+                  }`}
+                  style={{ width: `${readinessPercent}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Protection Checklist */}
+            <div className="space-y-2.5 pt-1 border-t border-white/[0.06]">
+              {protectionChecks.map((check) => (
+                <button
+                  key={check.label}
+                  type="button"
+                  onClick={() => onNavigate(check.target)}
+                  className="w-full flex items-center justify-between text-xs py-1 hover:opacity-80 transition-opacity cursor-pointer"
+                >
+                  <span className="text-[#CBD5E1]">{check.label}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-medium ${
+                      check.ok ? 'text-[#10B981]' : 'text-[#F59E0B]'
+                    }`}
+                  >
+                    {check.ok ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Active</span>
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span>Pending</span>
+                      </>
+                    )}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Active Devices */}
+            <div className="space-y-2 pt-3 border-t border-white/[0.06]">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-[#6B7280]">
+                Signed-in Devices
+              </p>
+              {localSessions.length === 0 ? (
+                <p className="text-xs text-[#6B7280]">No active sessions.</p>
               ) : (
-                localSessions.map((sess) => (
+                localSessions.slice(0, 3).map((sess) => (
                   <div
                     key={sess.id}
-                    className="p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] flex items-center justify-between gap-3"
+                    className="flex items-center justify-between gap-2 text-xs py-1"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                        {sess.device || 'Browser Session'}{' '}
-                        {sess.current && (
-                          <span className="text-xs text-[#10B981] font-medium">
-                            · Current
-                          </span>
-                        )}
+                      <p className="text-[#CBD5E1] truncate">
+                        {sess.device || 'Browser Session'}
                       </p>
-                      <p className="text-xs text-[#6B7280] mt-0.5 tabular-data">
-                        {sess.ipAddress} · {sess.location} · {sess.lastActive}
+                      <p className="text-[11px] text-[#6B7280] truncate">
+                        {sess.current ? 'Current device' : sess.lastActive || sess.location}
                       </p>
                     </div>
                     {!sess.current && (
@@ -532,150 +372,20 @@ export function MainDashboardPage({
                         type="button"
                         disabled={revokingId === sess.id}
                         onClick={() => handleRevokeSession(sess.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#EF4444]/10 text-[#EF4444] border border-[#EF4444]/25 hover:bg-[#EF4444]/20 transition-colors cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#EF4444] hover:text-[#F87171] transition-colors cursor-pointer shrink-0"
+                        title="Revoke session"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>
-                          {revokingId === sess.id ? 'Revoking...' : 'Revoke'}
-                        </span>
+                        <span>{revokingId === sess.id ? '...' : 'Revoke'}</span>
                       </button>
                     )}
                   </div>
                 ))
               )}
             </div>
-          )}
-        </Card>
-
-        <Card
-          title="Quick Actions"
-          subtitle="Common file and account tasks."
-        >
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('upload')}
-              className="w-full p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#161B26] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <UploadCloud className="w-4 h-4 text-[#3B82F6] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                    Encrypt & Upload File
-                  </p>
-                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                    AES-256-GCM + Recovery protection
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-[#6B7280] shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('profile')}
-              className="w-full p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#161B26] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Fingerprint className="w-4 h-4 text-[#9CA3AF] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                    Update Profile Identity
-                  </p>
-                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                    Edit display name, handle & bio
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-[#6B7280] shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('settings')}
-              className="w-full p-3.5 rounded-[10px] bg-[#0E1117] border border-white/[0.08] hover:border-white/[0.16] hover:bg-[#161B26] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <KeyRound className="w-4 h-4 text-[#9CA3AF] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[#F3F4F6] truncate">
-                    Rotate Account Password
-                  </p>
-                  <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                    Update PBKDF2-SHA256 secret
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-[#6B7280] shrink-0" />
-            </button>
           </div>
         </Card>
       </div>
-
-      {/* Compact Recent Activity */}
-      <Card
-        title="Recent Activity"
-        subtitle="Latest sign-ins, encryption events, and account updates."
-        headerAction={
-          <div
-            className="flex items-center gap-1 p-1 rounded-[10px] bg-[#0E1117] border border-white/[0.08]"
-            role="group"
-            aria-label="Filter activity category"
-          >
-            {['All', 'Authentication', 'Security', 'Profile'].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => {
-                  setCategoryFilter(cat);
-                  setShowAllActivity(false);
-                }}
-                className={`px-2.5 py-1 rounded-[7px] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  categoryFilter === cat
-                    ? 'bg-[#1A202C] text-[#F3F4F6] border border-white/[0.12]'
-                    : 'text-[#9CA3AF] border border-transparent hover:text-[#F3F4F6]'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        <Table
-          columns={columns}
-          data={visibleActivities}
-          rowKey={(row) => row.id}
-          loading={isLoading}
-          emptyTitle="No matching activity"
-          emptyDescription="Adjust the filter or search bar to see recent events."
-          emptyActionLabel="Show All"
-          onEmptyAction={() => setCategoryFilter('All')}
-        />
-
-        {filteredActivities.length > 5 && (
-          <div className="flex items-center justify-between pt-4 mt-2 border-t border-white/[0.08]">
-            <button
-              type="button"
-              onClick={() => setShowAllActivity((prev) => !prev)}
-              className="text-xs font-medium text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors cursor-pointer"
-            >
-              {showAllActivity
-                ? 'Show fewer'
-                : `Show all ${filteredActivities.length} events`}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('security-logs')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3B82F6] hover:text-[#60A5FA] transition-colors cursor-pointer"
-            >
-              <span>Open Security Logs</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </Card>
     </div>
   );
 }
