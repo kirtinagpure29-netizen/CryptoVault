@@ -1,10 +1,19 @@
+import multer from 'multer';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import File from '../models/File.js';
 import { User } from '../models/User.js';
 import { Share, ShareEvent } from '../models/Share.js';
-import { readStoredFileBuffer } from '../utils/storage.js';
-import { decryptWithDek, unwrapDekForServer } from '../utils/fileCrypto.js';
+import {
+  readStoredFileBuffer,
+  replaceStoredFileBuffer,
+  streamStoredFileToResponse,
+} from '../utils/storage.js';
+import {
+  decryptWithDek,
+  encryptWithDek,
+  unwrapDekForServer,
+} from '../utils/fileCrypto.js';
 
 const UNLOCK_SECRET =
   process.env.SHARE_UNLOCK_SECRET || process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : 'cryptovault-share-unlock-key');
@@ -434,6 +443,61 @@ const extractOfficePreviewData = (buffer, fileName) => {
   }
 
   return null;
+};
+
+const resolveAppUrl = (req) => {
+  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/$/, '');
+  if (configured) return configured;
+  const origin = String(req?.headers?.origin || '').trim().replace(/\/$/, '');
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const host = req?.get?.('host');
+  if (host) {
+    return `${req.protocol || 'https'}://${host}`.replace(/\/$/, '');
+  }
+  return 'http://localhost:5173';
+};
+
+const readDecryptedShareBuffer = async (file) => {
+  const storedBuffer = await readStoredFileBuffer(file);
+  if (!storedBuffer) return null;
+  if (!file.isEncrypted) return storedBuffer;
+  const dek = unwrapDekForServer(file.wrappedShareDek);
+  return decryptWithDek(storedBuffer, dek);
+};
+
+const writeEncryptedShareBuffer = async (file, plainBuffer, mimeType) => {
+  if (!file.isEncrypted) {
+    return replaceStoredFileBuffer(file, plainBuffer, mimeType);
+  }
+  const dek = unwrapDekForServer(file.wrappedShareDek);
+  const encryptedBuffer = encryptWithDek(plainBuffer, dek);
+  return replaceStoredFileBuffer(file, encryptedBuffer, 'application/octet-stream');
+};
+
+const updateFileAfterEdit = async (file, buffer, newSize) => {
+  const fullSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+  const integrityRoot = `0x${fullSha256.slice(0, 8)}...${fullSha256.slice(-6)}`;
+  const currentVersionNum = parseFloat(String(file.version || 'v1.0').replace(/^v/, '')) || 1.0;
+  const nextVersion = `v${(currentVersionNum + 0.1).toFixed(1)}`;
+
+  file.size = newSize;
+  file.encryptedSize = Math.round(newSize * 1.03);
+  file.integrityRoot = integrityRoot;
+  file.version = nextVersion;
+  await file.save();
+
+  await Share.updateMany(
+    { fileMongoId: String(file._id) },
+    {
+      $set: {
+        sizeBytes: newSize,
+        sizeLabel: formatBytesLabel(newSize),
+        integrityRoot,
+      },
+    }
+  );
+
+  return { integrityRoot, nextVersion };
 };
 
 export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity) => {
@@ -1258,3 +1322,9 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
     });
   });
 };
+
+
+const editUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
+});
