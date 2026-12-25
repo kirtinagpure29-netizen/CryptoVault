@@ -47,6 +47,27 @@ export default function FileUploadPage({
   const [passkeyUnlocked, setPasskeyUnlocked] = useState(false);
   const [saveToVault, setSaveToVault] = useState(true);
 
+  const missingPasswordParts = useMemo(() => {
+    const missing = [];
+    if (passkey.length < 8) missing.push('8 characters');
+    if (!/[A-Z]/.test(passkey)) missing.push('1 uppercase letter');
+    if (!/[0-9]/.test(passkey)) missing.push('1 number');
+    if (!/[^A-Za-z0-9\s]/.test(passkey)) missing.push('1 special character');
+    return missing;
+  }, [passkey]);
+
+  const isPasskeyValid = missingPasswordParts.length === 0;
+
+  const passwordErrorMessage = useMemo(() => {
+    if (passkey.length === 0 || isPasskeyValid) return '';
+    if (missingPasswordParts.length === 1) {
+      return `Password must include at least ${missingPasswordParts[0]}.`;
+    }
+    const last = missingPasswordParts[missingPasswordParts.length - 1];
+    const rest = missingPasswordParts.slice(0, -1).join(', ');
+    return `Password must include at least ${rest}, and ${last}.`;
+  }, [passkey, isPasskeyValid, missingPasswordParts]);
+
   const handleFilesAdded = (fileList) => {
     const incoming = Array.from(fileList).map((file, index) => ({
       id: `${file.name}-${file.size}-${Date.now()}-${index}`,
@@ -91,7 +112,7 @@ export default function FileUploadPage({
   }, [queuedFiles, availableDriveBytes]);
 
   const handleStartUpload = async () => {
-    if (queuedFiles.length === 0 || passkey.length < 8 || stats.insufficientStorage) return;
+    if (queuedFiles.length === 0 || !isPasskeyValid || stats.insufficientStorage) return;
 
     setUploading(true);
     setUploadComplete(false);
@@ -166,7 +187,7 @@ export default function FileUploadPage({
   ];
 
   const canUpload =
-    queuedFiles.length > 0 && passkey.length >= 8 && !stats.insufficientStorage && !uploading;
+    queuedFiles.length > 0 && isPasskeyValid && !stats.insufficientStorage && !uploading;
 
   return (
     <AppLayout activeRoute="upload" onNavigate={onNavigate}>
@@ -266,40 +287,40 @@ export default function FileUploadPage({
             </p>
 
             <Input
-    label="Password (min. 8 characters)"
-    name="vault-file-passkey"
-    autoComplete="new-password"
-    readOnly={!passkeyUnlocked}
-    onFocus={() => setPasskeyUnlocked(true)}
-    type={showPasskey ? 'text' : 'password'}
-    placeholder="Enter password..."
-    value={passkey}
-    disabled={uploading}
-    onChange={(e) => setPasskey(e.target.value)}
-    rightElement={
-      <button
-        type="button"
-        onClick={() => setShowPasskey((v) => !v)}
-        style={{
-          background: 'transparent',
-          border: 'none',
-          color: 'var(--text-secondary)',
-          cursor: 'pointer',
-        }}
-        aria-label="Toggle password visibility"
-      >
-        {showPasskey ? <EyeOff size={17} /> : <Eye size={17} />}
-      </button>
-    }
-  />
+              label="Password"
+              name="vault-file-passkey"
+              autoComplete="new-password"
+              readOnly={!passkeyUnlocked}
+              onFocus={() => setPasskeyUnlocked(true)}
+              type={showPasskey ? 'text' : 'password'}
+              placeholder="Enter password..."
+              value={passkey}
+              disabled={uploading}
+              onChange={(e) => setPasskey(e.target.value)}
+              rightElement={
+                <button
+                  type="button"
+                  onClick={() => setShowPasskey((v) => !v)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                  }}
+                  aria-label="Toggle password visibility"
+                >
+                  {showPasskey ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              }
+            />
 
-            {passkey.length > 0 && passkey.length < 8 && (
-              <p style={{ fontSize: '0.78rem', color: 'var(--accent-pink)', marginTop: '8px' }}>
-                Password must be at least 8 characters.
+            {passwordErrorMessage && (
+              <p style={{ fontSize: '0.78rem', color: '#EF4444', marginTop: '8px' }}>
+                {passwordErrorMessage}
               </p>
             )}
 
-            <label className="fm-ack-label" style={{ marginTop: "14px" }}>
+            <label className="fm-ack-label" style={{ marginTop: '14px' }}>
               <input
                 type="checkbox"
                 checked={saveToVault}
@@ -307,10 +328,10 @@ export default function FileUploadPage({
                 className="mt-0.5 h-4 w-4 rounded accent-[#2563EB] cursor-pointer"
               />
               <span className="flex flex-col">
-                <span style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--text-primary)" }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
                   Save password to Passkey Vault (OTP-protected)
                 </span>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)", marginTop: "2px" }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
                   Automatically adds the file name and encrypted password to your Passkey Vault.
                 </span>
               </span>

@@ -17,10 +17,13 @@ import {
 } from '../utils/storage.js';
 import {
   buildCiphertextPreview,
+  createDriveKeyBundle,
   decryptWithDek,
   encryptWithDek,
   generateFileDek,
+  unwrapDekForServer,
   unwrapDekWithPasskey,
+  unwrapDriveKeyBundle,
   wrapDekForServer,
   wrapDekWithPasskey,
 } from '../utils/fileCrypto.js';
@@ -80,9 +83,18 @@ router.post('/upload', upload.single('file'), async (req, res) => {
 
     const uploadPasskey =
       req.body?.passkey || req.body?.password || req.body?.encryptionKey || '';
+    const passStr = String(uploadPasskey || '');
+    const isStrongPasskey =
+      passStr.length >= 8 &&
+      /[A-Z]/.test(passStr) &&
+      /[0-9]/.test(passStr) &&
+      /[^A-Za-z0-9\s]/.test(passStr);
 
-    if (!uploadPasskey || String(uploadPasskey).length < 8) {
-      return res.status(400).json({ error: 'Encryption passkey (min 8 characters) is required.' });
+    if (!isStrongPasskey) {
+      return res.status(400).json({
+        error:
+          'Password must be at least 8 characters and include 1 uppercase letter, 1 number, and 1 special character.',
+      });
     }
 
     const plainBuffer = req.file.buffer;
@@ -90,6 +102,7 @@ router.post('/upload', upload.single('file'), async (req, res) => {
     const encryptedBuffer = encryptWithDek(plainBuffer, dek);
     const wrappedOwnerDek = wrapDekWithPasskey(dek, uploadPasskey);
     const wrappedShareDek = wrapDekForServer(dek);
+    const { driveSalt, wrappedDriveKey } = createDriveKeyBundle(uploadPasskey);
 
     const sha256 = crypto.createHash('sha256').update(plainBuffer).digest('hex');
     const integrityRoot = `0x${sha256.slice(0, 8)}...${sha256.slice(-6)}`;
@@ -143,6 +156,8 @@ router.post('/upload', upload.single('file'), async (req, res) => {
       encryptionAlgorithm: 'AES-256-GCM',
       wrappedOwnerDek,
       wrappedShareDek,
+      driveSalt,
+      wrappedDriveKey,
     });
 
     await syncUploadedFileToMember4({
@@ -327,11 +342,17 @@ router.post('/:id/decrypt-preview', async (req, res) => {
   }
 });
 
-// Upload encrypted file ciphertext to user's Google Drive
+// 1-click Upload encrypted file (.enc.html) to user's Google Drive (no passkey box needed here!)
 router.post('/:id/upload-to-drive', async (req, res) => {
   try {
     const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
     if (!file) return res.status(404).json({ error: 'File not found.' });
+
+    if (!file.wrappedDriveKey || !file.driveSalt || !file.wrappedShareDek) {
+      return res.status(400).json({
+        error: 'This older file was uploaded before Drive passkey view was enabled. Please upload this file again first.',
+      });
+    }
 
     const user = await User.findOne({ id: req.authUser.id });
     if (!user?.googleDriveConnected || !user?.googleDriveTokens?.refresh_token) {
@@ -346,6 +367,16 @@ router.post('/:id/upload-to-drive', async (req, res) => {
       return res.status(404).json({ error: 'Encrypted file payload missing on server.' });
     }
 
+    const dek = unwrapDekForServer(file.wrappedShareDek);
+    const plainBuffer = file.isEncrypted ? decryptWithDek(storedBuffer, dek) : storedBuffer;
+    const { salt, driveKey } = unwrapDriveKeyBundle(file.driveSalt, file.wrappedDriveKey);
+
+    const rawAppUrl = (process.env.CLIENT_URL || `${req.protocol}://${req.get('host')}` || '').trim();
+    const appUrl =
+      !rawAppUrl || /localhost|127\.0\.0\.1/i.test(rawAppUrl)
+        ? 'https://cryptovault-d8em.onrender.com'
+        : rawAppUrl.replace(/\/+$/, '');
+
     const result = await uploadEncryptedFileToDrive({
       tokens: user.googleDriveTokens,
       onTokensRefreshed: async (newTokens) => {
@@ -356,7 +387,12 @@ router.post('/:id/upload-to-drive', async (req, res) => {
       },
       originalName: file.originalName,
       vaultFileId: file.vaultFileId,
+      mimeType: file.mimeType,
+      plainBuffer,
       encryptedBuffer: storedBuffer,
+      salt,
+      driveKey,
+      appUrl,
     });
 
     file.driveFileId = result.driveFileId;

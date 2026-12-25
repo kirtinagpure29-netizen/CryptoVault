@@ -103,3 +103,18 @@ export function buildCiphertextPreview(storedBuffer, maxBytes = 480) {
     totalEncryptedBytes: storedBuffer.length,
   };
 }
+
+export function createDriveKeyBundle(passkey) {
+  const salt = crypto.randomBytes(16);
+  const driveKey = crypto.pbkdf2Sync(String(passkey), salt, 10000, 64, 'sha256');
+  return {
+    driveSalt: salt.toString('base64'),
+    wrappedDriveKey: wrapDekForServer(driveKey),
+  };
+}
+
+export function unwrapDriveKeyBundle(driveSaltB64, wrappedDriveKeyB64) {
+  const salt = Buffer.from(String(driveSaltB64 || ''), 'base64');
+  const driveKey = unwrapDekForServer(wrappedDriveKeyB64);
+  return { salt, driveKey };
+}

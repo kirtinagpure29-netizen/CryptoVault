@@ -217,7 +217,7 @@ export const fileApi = {
     return { blob, contentType };
   },
 
-  uploadToDrive: (mongoId) =>
+ uploadToDrive: (mongoId) =>
     request(`/api/files/${encodeURIComponent(mongoId)}/upload-to-drive`, {
       method: 'POST',
       timeoutMs: 180000,
