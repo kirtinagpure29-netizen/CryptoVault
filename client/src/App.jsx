@@ -46,7 +46,7 @@ import { AccessHistoryPage } from './pages/sharing/AccessHistoryPage';
 import { RevokeAccessPage } from './pages/sharing/RevokeAccessPage';
 
 const ACCOUNT_TABS = [
-  { id: 'profile', label: 'Profile & Sessions' },
+  { id: 'profile', label: 'Profile' },
   { id: 'settings', label: 'Security Settings' },
 ];
 
