@@ -1,4 +1,4 @@
-import { savePasskeyVaultEntry } from './passkeyVaultRoutes.js';
+﻿import { savePasskeyVaultEntry } from './passkeyVaultRoutes.js';
 ﻿import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
@@ -6,7 +6,6 @@ import crypto from 'node:crypto';
 import File from '../models/File.js';
 import { User } from '../models/User.js';
 import { syncUploadedFileToMember4 } from '../member4.js';
-import { uploadEncryptedFileToDrive } from '../utils/driveService.js';
 import {
   deleteGridFsById,
   deleteStoredFile,
@@ -32,6 +31,10 @@ import {
   generateXorParity,
   verifyAndRecoverWithXor,
 } from '../utils/xorRecovery.js';
+import {
+  checkDriveFileExists,
+  uploadEncryptedFileToDrive,
+} from '../utils/driveService.js';
 
 const router = express.Router();
 
@@ -339,6 +342,46 @@ router.post('/:id/decrypt-preview', async (req, res) => {
     res.send(outputBuffer);
   } catch (error) {
     res.status(500).json({ error: error.message || 'Decryption failed.' });
+  }
+});
+
+
+// Check if file still exists in Google Drive; if deleted/trashed in Drive, reset Drive status
+router.get('/:id/drive-status', async (req, res) => {
+  try {
+    const file = await File.findOne({ _id: req.params.id, ...ownerFilter(req) });
+    if (!file) return res.status(404).json({ error: 'File not found.' });
+
+    if (!file.uploadedToDrive || !file.driveFileId || file.driveFileId.startsWith('local_')) {
+      return res.json({ existsInDrive: false, file: formatFileDoc(file) });
+    }
+
+    const user = await User.findOne({ id: req.authUser.id });
+    if (!user?.googleDriveConnected || !user?.googleDriveTokens?.refresh_token) {
+      return res.json({ existsInDrive: true, skippedCheck: true, file: formatFileDoc(file) });
+    }
+
+    const existsInDrive = await checkDriveFileExists({
+      tokens: user.googleDriveTokens,
+      onTokensRefreshed: async (newTokens) => {
+        await User.updateOne(
+          { id: user.id },
+          { $set: { googleDriveTokens: { ...(user.googleDriveTokens || {}), ...newTokens } } }
+        );
+      },
+      driveFileId: file.driveFileId,
+    });
+
+    if (!existsInDrive) {
+      file.uploadedToDrive = false;
+      file.driveWebViewLink = '';
+      file.driveFileId = `local_${file.storedName.slice(0, 12)}`;
+      await file.save();
+    }
+
+    res.json({ existsInDrive, file: formatFileDoc(file) });
+  } catch {
+    res.json({ existsInDrive: true, skippedCheck: true });
   }
 });
 

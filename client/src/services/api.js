@@ -222,6 +222,8 @@ export const fileApi = {
       method: 'POST',
       timeoutMs: 180000,
     }),
+  checkDriveStatus: (mongoId) =>
+    request(`/api/files/${encodeURIComponent(mongoId)}/drive-status`),  
 };
 
 export const shareApi = {

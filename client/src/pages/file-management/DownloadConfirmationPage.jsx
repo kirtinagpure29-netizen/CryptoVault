@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   UploadCloud,
@@ -54,6 +54,7 @@ export default function DownloadConfirmationPage({
   });
   const [connecting, setConnecting] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [syncingPresence, setSyncingPresence] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [driveResult, setDriveResult] = useState(
@@ -92,6 +93,25 @@ export default function DownloadConfirmationPage({
     };
   }, []);
 
+  const syncDrivePresence = useCallback(async () => {
+    if (!currentFile.mongoId || !currentFile.uploadedToDrive || !driveStatus.connected) return;
+    setSyncingPresence(true);
+    try {
+      const res = await fileApi.checkDriveStatus(currentFile.mongoId);
+      if (res && res.existsInDrive === false) {
+        setDriveResult(null);
+        setSuccessMsg('');
+        if (res.file) {
+          onUpdateFile?.(res.file);
+        }
+      }
+    } catch {
+      // ignore transient check errors
+    } finally {
+      setSyncingPresence(false);
+    }
+  }, [currentFile.mongoId, currentFile.uploadedToDrive, driveStatus.connected, onUpdateFile]);
+
   useEffect(() => {
     setDriveResult(
       currentFile.uploadedToDrive && currentFile.driveWebViewLink
@@ -104,6 +124,23 @@ export default function DownloadConfirmationPage({
     setErrorMsg('');
     setSuccessMsg('');
   }, [currentFile.id, currentFile.mongoId]);
+
+  useEffect(() => {
+    if (driveStatus.connected && currentFile.mongoId && currentFile.uploadedToDrive) {
+      syncDrivePresence();
+    }
+  }, [driveStatus.connected, currentFile.mongoId, currentFile.uploadedToDrive, syncDrivePresence]);
+
+  // Also re-check automatically when returning from Google Drive browser tab
+  useEffect(() => {
+    const handleFocus = () => {
+      if (!uploading && driveResult && driveStatus.connected) {
+        syncDrivePresence();
+      }
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [uploading, driveResult, driveStatus.connected, syncDrivePresence]);
 
   const handleConnectDrive = async () => {
     setErrorMsg('');
@@ -197,7 +234,10 @@ export default function DownloadConfirmationPage({
           </div>
           <div className="fm-download-row">
             <span className="fm-download-label">Google Drive File ID</span>
-            <code>{driveResult?.driveFileId || currentFile.driveFileId || 'Not uploaded yet'}</code>
+            <code>
+              {driveResult?.driveFileId ||
+                (currentFile.uploadedToDrive ? currentFile.driveFileId : 'Not uploaded yet')}
+            </code>
           </div>
 
           <div
@@ -250,7 +290,10 @@ export default function DownloadConfirmationPage({
             ) : (
               <div>
                 <p style={{ fontSize: '0.84rem', marginBottom: '14px' }}>
-                  Connected as <strong>{driveStatus.email || 'Google Drive Account'}</strong>. Click below to upload the encrypted file to your Drive.
+                  Connected as <strong>{driveStatus.email || 'Google Drive Account'}</strong>.{' '}
+                  {syncingPresence
+                    ? 'Syncing Google Drive status...'
+                    : 'Click below to upload the encrypted file to your Drive.'}
                 </p>
                 <Button
                   type="button"

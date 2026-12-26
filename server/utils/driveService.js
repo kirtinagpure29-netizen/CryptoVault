@@ -126,7 +126,6 @@ async function buildDriveLockedHtml({
   driveKey,
   appUrl,
 }) {
-  // Convert .docx / .xlsx / .pptx into clean HTML, then encrypt that HTML with the user's key
   const officeHtml = await buildOfficePreviewHtml(originalName, plainBuffer);
   const payloadBuffer = officeHtml ? Buffer.from(officeHtml, 'utf8') : plainBuffer;
   const payloadMime = officeHtml
@@ -398,7 +397,6 @@ async function buildDriveLockedHtml({
       border-radius: 8px;
       background: #ffffff;
     }
-    /* Office Document Styles (.docx, .xlsx, .pptx) */
     .office-doc { color: #e5e7eb; font-size: 14px; line-height: 1.7; }
     .office-doc h1, .office-doc h2, .office-doc h3 { color: #ffffff; margin: 14px 0 8px; }
     .office-doc p { margin-bottom: 10px; }
@@ -946,4 +944,34 @@ export async function uploadEncryptedFileToDrive({
       uploadRes.data.webViewLink ||
       `https://drive.google.com/file/d/${uploadRes.data.id}/view`,
   };
+}
+
+// Check if the uploaded file still exists in Google Drive (and is NOT in Trash/Bin)
+export async function checkDriveFileExists({
+  tokens,
+  onTokensRefreshed,
+  driveFileId,
+}) {
+  if (!driveFileId) return false;
+  const oauth2Client = createOAuthClient();
+  oauth2Client.setCredentials(tokens);
+
+  oauth2Client.on('tokens', (newTokens) => {
+    if (onTokensRefreshed) onTokensRefreshed(newTokens);
+  });
+
+  const drive = google.drive({ version: 'v3', auth: oauth2Client });
+  try {
+    const res = await drive.files.get({
+      fileId: driveFileId,
+      fields: 'id, trashed',
+    });
+    return Boolean(res?.data?.id && !res?.data?.trashed);
+  } catch (err) {
+    const status = err?.code || err?.status || err?.response?.status;
+    if (status === 404) {
+      return false;
+    }
+    throw err;
+  }
 }
