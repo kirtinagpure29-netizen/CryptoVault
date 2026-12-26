@@ -264,16 +264,6 @@ export default function App() {
     refreshBootstrapStatus();
   };
 
-  if (isRestoringSession) {
-    return (
-      <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex items-center justify-center px-4">
-        <div className="text-center space-y-3">
-          <div className="w-8 h-8 mx-auto rounded-full border-2 border-[#3B82F6] border-t-transparent animate-spin" />
-          <p className="text-sm text-[#9CA3AF]">Restoring your CryptoVault session...</p>
-        </div>
-      </div>
-    );
-  }
 
   // Idle Session Timeout enforcement (uses Settings -> sessionTimeoutMinutes)
   const signOutRef = useRef(handleSignOut);
@@ -301,6 +291,18 @@ export default function App() {
       events.forEach((evt) => window.removeEventListener(evt, resetTimer));
     };
   }, [isAuthenticated, settings?.sessionTimeoutMinutes]);
+
+  if (isRestoringSession) {
+    return (
+      <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex items-center justify-center px-4">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 mx-auto rounded-full border-2 border-[#3B82F6] border-t-transparent animate-spin" />
+          <p className="text-sm text-[#9CA3AF]">Restoring your CryptoVault session...</p>
+        </div>
+      </div>
+    );
+  }
+
 
   if (!isAuthenticated || !user) {
     if (publicView === 'landing') {
