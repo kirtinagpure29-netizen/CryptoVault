@@ -47,6 +47,7 @@ export function SettingsPage({
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
   const [prefsSaved, setPrefsSaved] = useState(false);
+  const [prefsError, setPrefsError] = useState('');
   const [isSavingPrefs, setIsSavingPrefs] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -80,21 +81,28 @@ export function SettingsPage({
   };
 
   const handleToggleSetting = async (patch) => {
+    setPrefsError('');
     try {
       const result = await member1Api.updateSettings(patch);
       onSettingsUpdated(result);
-    } catch {
-      // handled silently if offline
+    } catch (err) {
+      setPrefsError(err.message || 'Could not update setting. Please try again.');
     }
   };
 
   const handleSavePreferences = async () => {
+    setPrefsError('');
     setIsSavingPrefs(true);
     try {
-      const result = await member1Api.updateSettings(settings);
+      const result = await member1Api.updateSettings({
+        loginAlerts: Boolean(settings.loginAlerts),
+        sessionTimeoutMinutes: String(settings.sessionTimeoutMinutes || '30'),
+      });
       onSettingsUpdated(result);
       setPrefsSaved(true);
       setTimeout(() => setPrefsSaved(false), 2500);
+    } catch (err) {
+      setPrefsError(err.message || 'Could not save preferences. Please try again.');
     } finally {
       setIsSavingPrefs(false);
     }
@@ -111,7 +119,7 @@ export function SettingsPage({
       <PageHeader
         kicker="Account Security & Preferences"
         title="Settings"
-        description="Update your PBKDF2-SHA256 password, configure two-factor authentication, and manage notification rules."
+        description="Update your password, control login alert emails, and set your idle session timeout."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
@@ -171,16 +179,18 @@ export function SettingsPage({
 
         <Card
           title="Security & Notifications"
-          subtitle="Control multi-factor verification and session timeout preferences."
+          subtitle="Manage login alert emails and automatic idle sign-out."
           footer={
             <>
-              <div className="text-xs text-[#3B82F6] flex items-center gap-1.5 min-h-[20px]">
-                {prefsSaved && (
-                  <>
+              <div className="text-xs flex items-center gap-1.5 min-h-[20px]">
+                {prefsError ? (
+                  <span className="text-[#EF4444]">{prefsError}</span>
+                ) : prefsSaved ? (
+                  <span className="text-[#3B82F6] flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4" />
                     <span>Preferences saved.</span>
-                  </>
-                )}
+                  </span>
+                ) : null}
               </div>
               <Button
                 variant="primary"
@@ -196,57 +206,17 @@ export function SettingsPage({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-[#F3F4F6]">
-                  Two-Factor Authentication (2FA)
-                </p>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Require a verification code on every new device login.
-                </p>
-              </div>
-              <ToggleSwitch
-                label="Toggle Two-Factor Authentication"
-                checked={settings.twoFactorEnabled}
-                onToggle={() =>
-                  handleToggleSetting({
-                    twoFactorEnabled: !settings.twoFactorEnabled,
-                  })
-                }
-              />
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-[#F3F4F6]">
                   Login Alert Emails
                 </p>
                 <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Receive an email alert when a new IP address signs in.
+                  Receive an email with time, device, and IP address whenever your account signs in.
                 </p>
               </div>
               <ToggleSwitch
                 label="Toggle Login Alert Emails"
-                checked={settings.loginAlerts}
+                checked={Boolean(settings.loginAlerts)}
                 onToggle={() =>
                   handleToggleSetting({ loginAlerts: !settings.loginAlerts })
-                }
-              />
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-[#F3F4F6]">
-                  Weekly Security Digest
-                </p>
-                <p className="text-xs text-[#9CA3AF] mt-0.5">
-                  Summary of account sign-ins and active session hygiene.
-                </p>
-              </div>
-              <ToggleSwitch
-                label="Toggle Weekly Security Digest"
-                checked={settings.weeklySecurityDigest}
-                onToggle={() =>
-                  handleToggleSetting({
-                    weeklySecurityDigest: !settings.weeklySecurityDigest,
-                  })
                 }
               />
             </div>

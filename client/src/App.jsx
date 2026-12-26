@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, {useEffect, useState, useRef} from 'react';
 import {
   FILE_NAV_ITEMS,
   SECURITY_ITEMS,
@@ -274,6 +274,33 @@ export default function App() {
       </div>
     );
   }
+
+  // Idle Session Timeout enforcement (uses Settings -> sessionTimeoutMinutes)
+  const signOutRef = useRef(handleSignOut);
+  signOutRef.current = handleSignOut;
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const minutes = Number(settings?.sessionTimeoutMinutes) || 30;
+    const timeoutMs = Math.max(1, minutes) * 60 * 1000;
+    let timerId;
+
+    const resetTimer = () => {
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        signOutRef.current?.();
+      }, timeoutMs);
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [isAuthenticated, settings?.sessionTimeoutMinutes]);
 
   if (!isAuthenticated || !user) {
     if (publicView === 'landing') {

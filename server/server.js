@@ -447,6 +447,18 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const token = await issueSession(user, req);
   recordActivity(user.id, 'Signed in to CryptoVault', 'Authentication', 'Success', req);
+  if (user.settings?.loginAlerts !== false) {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'Unknown IP').split(',')[0].trim();
+    const ua = String(req.headers['user-agent'] || 'Unknown browser').slice(0, 120);
+    const when = new Date().toUTCString();
+    sendEmail({
+      to: cleanEmail,
+      subject: 'New sign-in to your CryptoVault account',
+      text: `Hi ${user.fullName},\n\nWe detected a new sign-in to your CryptoVault account.\n\nTime: ${when}\nIP Address: ${ip}\nDevice: ${ua}\n\nIf this was you, no action is needed. If not, please sign in immediately and change your password in Settings.`,
+    }).catch((err) => {
+      console.warn('Login alert email failed:', err?.message || err);
+    });
+  }
   setAuthCookie(res, req, token);
   res.json({ token, user: sanitizeUser(user) });
 });
