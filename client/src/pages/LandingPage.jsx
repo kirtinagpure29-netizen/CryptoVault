@@ -58,22 +58,26 @@ const TEAM_MEMBERS = [
   {
     initials: 'KN',
     name: 'Kirti Nagpure',
-    role: 'Landing Page, Login & Authentication, Passkey Vault, Accounts',
+    role: 'Authentication & Identity Lead',
+    summary: 'Landing experience, accounts, login security, and the OTP-locked Passkey Vault.',
   },
   {
     initials: 'MM',
     name: 'Mansi More',
-    role: 'File Upload & File Management',
+    role: 'Encrypted Storage Lead',
+    summary: 'File encryption, uploads, vault management, and Google Drive backup.',
   },
   {
     initials: 'VM',
     name: 'Varsha Mhais',
-    role: 'File Sharing',
+    role: 'File Sharing Lead',
+    summary: 'Direct @username sharing, email access links, permissions, and instant revocation.',
   },
   {
     initials: 'VL',
     name: 'Vaibhavi Lokhande',
-    role: 'Security & Audit',
+    role: 'Security & Integrity Lead',
+    summary: 'Audit tracking, tamper verification, and blockchain-backed integrity checks.',
   },
 ];
 
@@ -586,9 +590,10 @@ export function LandingPage({ onSignIn, onGetStarted }) {
                     <div className="w-10 h-10 rounded-[10px] bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-xs font-semibold text-[#60A5FA]">
                       {member.initials}
                     </div>
-                    <div>
+                    <div className="space-y-1">
                       <p className="text-sm font-semibold text-[#F3F4F6]">{member.name}</p>
-                      <p className="text-xs text-[#9CA3AF] leading-relaxed mt-1">{member.role}</p>
+                      <p className="text-xs font-medium text-[#60A5FA]">{member.role}</p>
+                      <p className="text-xs text-[#9CA3AF] leading-relaxed pt-1">{member.summary}</p>
                     </div>
                   </div>
                 ))}
