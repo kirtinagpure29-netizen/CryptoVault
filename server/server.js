@@ -256,7 +256,7 @@ const recordActivity = (userId, event, category, outcome, req) => {
     category,
     outcome,
     ipAddress: req?.socket?.remoteAddress || '127.0.0.1',
-    location: 'Verified Endpoint',
+    location: '?',
     timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
   }).catch((err) => console.error('Activity log error:', err.message));
 };
@@ -269,7 +269,7 @@ const issueSession = async (user, req) => {
     tokenHash,
     userId: user.id,
     device: 'Browser Session',
-    location: 'Localhost',
+    location: '?',
     ipAddress: req.socket.remoteAddress || '127.0.0.1',
     lastActive: 'Active now',
   });
