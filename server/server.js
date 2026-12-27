@@ -428,7 +428,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const user = isEmail
     ? await User.findOne({ email: rawIdentifier })
-    : await User.findOne({ handle: cleanHandle });
+    : await User.findOne({ handle: { $regex: '^' + cleanHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', $options: 'i' } });
   const cleanEmail = user?.email || rawIdentifier;
   if (!user || !verifyPassword(password, user.passwordSalt, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid username/email or password.' });

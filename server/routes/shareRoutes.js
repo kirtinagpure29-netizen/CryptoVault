@@ -551,7 +551,10 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     if (!cleanHandle || cleanHandle.length < 3) {
       return res.status(400).json({ error: 'Enter a valid @username (min 3 characters).' });
     }
-    const matched = await User.findOne({ handle: cleanHandle }).select('id fullName handle email emailVerified').lean();
+    const escapedHandle = cleanHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matched = await User.findOne({ handle: { $regex: '^' + escapedHandle + '$', $options: 'i' } })
+      .select('id fullName handle email emailVerified')
+      .lean();
     if (!matched) {
       return res.status(404).json({ error: `No user found with @${cleanHandle}.` });
     }
