@@ -187,7 +187,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       render: (row) => (
         <div className="min-w-0">
           <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[180px]">{row.recipientName}</p>
-          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.recipientHandle ? `@${row.recipientHandle}` : row.recipientEmail || 'In-app account'}</p>
         </div>
       ),
     },
@@ -497,7 +497,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               <div className="text-xs text-[#CBD5E1] space-y-1">
                 <p>
                   <strong className="text-[#F8FAFC]">{confirmModalGrant.fileName}</strong> shared with{' '}
-                  <strong className="text-[#F8FAFC]">{confirmModalGrant.recipientEmail}</strong>
+                  <strong className="text-[#F8FAFC]">{confirmModalGrant.recipientHandle ? `@${confirmModalGrant.recipientHandle}` : confirmModalGrant.recipientEmail || confirmModalGrant.recipientName}</strong>
                 </p>
                 <p>
                   Permissions: {confirmModalGrant.permissionLabel} ·{' '}

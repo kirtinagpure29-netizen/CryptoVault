@@ -73,6 +73,10 @@ const shareSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    recipientHandle: {
+      type: String,
+      default: '',
+    },
     recipientEmail: {
       type: String,
       required: true,

@@ -64,7 +64,7 @@ export function SharedByMePage({ isRefreshing = false }) {
   const metrics = useMemo(() => {
     const total = shares.length;
     const active = shares.filter((s) => s.status === 'active').length;
-    const uniqueRecipients = new Set(shares.map((s) => s.recipientEmail)).size;
+    const uniqueRecipients = new Set(shares.map((s) => s.recipientId || s.recipientHandle || s.recipientEmail || s.recipientName)).size;
     const closed = shares.filter((s) => s.status !== 'active').length;
     return { total, active, uniqueRecipients, closed };
   }, [shares]);
@@ -77,6 +77,7 @@ export function SharedByMePage({ isRefreshing = false }) {
       return (
         (s.fileName || '').toLowerCase().includes(q) ||
         (s.recipientName || '').toLowerCase().includes(q) ||
+        (s.recipientHandle || '').toLowerCase().includes(q) ||
         (s.recipientEmail || '').toLowerCase().includes(q)
       );
     });
@@ -115,7 +116,7 @@ export function SharedByMePage({ isRefreshing = false }) {
       render: (row) => (
         <div className="min-w-[180px]">
           <p className="text-sm text-[#F8FAFC]">{row.recipientName}</p>
-          <p className="text-xs text-[#94A3B8]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#94A3B8]">{row.recipientHandle ? `@${row.recipientHandle}` : row.recipientEmail || 'In-app account'}</p>
         </div>
       ),
     },
@@ -273,7 +274,7 @@ export function SharedByMePage({ isRefreshing = false }) {
         onClose={() => setSelectedShare(null)}
         title={selectedShare?.fileName ?? 'Share Details'}
         subtitle={
-          selectedShare ? `Shared with ${selectedShare.recipientEmail} · ${selectedShare.sharedAt}` : undefined
+          selectedShare ? `Shared with ${selectedShare.recipientHandle ? '@' + selectedShare.recipientHandle : selectedShare.recipientEmail || selectedShare.recipientName} · ${selectedShare.sharedAt}` : undefined
         }
         footer={
           selectedShare && (
@@ -300,7 +301,7 @@ export function SharedByMePage({ isRefreshing = false }) {
               <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10">
                 <p className="text-xs text-[#94A3B8]">Recipient</p>
                 <p className="mt-1 font-medium text-[#F8FAFC]">{selectedShare.recipientName}</p>
-                <p className="text-xs text-[#94A3B8]">{selectedShare.recipientEmail}</p>
+                <p className="text-xs text-[#94A3B8]">{selectedShare.recipientHandle ? `@${selectedShare.recipientHandle}` : selectedShare.recipientEmail || 'In-app account'}</p>
               </div>
               <div className="p-3.5 rounded-[10px] bg-[#0B0E14] border border-white/10">
                 <p className="text-xs text-[#94A3B8]">Permissions &amp; Status</p>

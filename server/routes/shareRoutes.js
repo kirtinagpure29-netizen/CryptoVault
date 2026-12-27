@@ -175,7 +175,11 @@ const serializeShare = (doc) => {
     senderEmail: doc.senderEmail,
     recipientId: doc.recipientId,
     recipientName: doc.recipientName,
-    recipientEmail: doc.recipientEmail,
+    recipientHandle: doc.recipientHandle || '',
+    recipientEmail:
+      doc.channel === 'email' || doc.shareChannel === 'email' || !doc.recipientRegistered
+        ? doc.recipientEmail
+        : '',
     recipientRegistered: doc.recipientRegistered,
     recipientFingerprint: doc.recipientFingerprint,
     channel: doc.channel,
@@ -639,6 +643,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         senderEmail: req.authUser.email.toLowerCase(),
         recipientId: recipient.id,
         recipientName: recipient.fullName,
+        recipientHandle: String(recipient.handle || '').toLowerCase(),
         recipientEmail: recipient.email.toLowerCase(),
         recipientRegistered: true,
         recipientFingerprint: makeFingerprint(recipient.email),
