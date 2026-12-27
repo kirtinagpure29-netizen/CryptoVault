@@ -59,7 +59,7 @@ const TEAM_MEMBERS = [
     initials: 'KN',
     name: 'Kirti Nagpure',
     role: 'Project, Auth & Platform Lead',
-    summary: 'Authentication, @username identity & sharing, OTP-locked Passkey Vault, UI/UX, security hardening, and live deployment.',
+    summary: 'Authentication, @username identity & sharing, OTP-locked Passkey Vault, UI/UX, and live deployment.',
   },
   {
     initials: 'MM',
