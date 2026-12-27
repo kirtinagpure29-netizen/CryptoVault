@@ -113,7 +113,7 @@ export function MainDashboardPage({
               <div>
                 <p className="text-xs font-medium text-[#9CA3AF]">Total Files</p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : vaultFiles.length}
+                  {loadingFiles ? '—' : vaultFiles.length}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   Encrypted in vault
@@ -132,7 +132,7 @@ export function MainDashboardPage({
                   Recovery Protected
                 </p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : protectedFilesCount}
+                  {loadingFiles ? '—' : protectedFilesCount}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   With backup parity
@@ -151,7 +151,7 @@ export function MainDashboardPage({
                   Encryption
                 </p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : 'AES-256-GCM'}
+                  {loadingFiles ? '—' : 'AES-256-GCM'}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   Encrypted at rest
@@ -220,7 +220,7 @@ export function MainDashboardPage({
                         {fileName}
                       </p>
                       <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                        {formatFileSize(file.sizeBytes ?? file.rawSize ?? file.formattedSize ?? file.size)} ?{' '}
+                        {formatFileSize(file.sizeBytes ?? file.rawSize ?? file.formattedSize ?? file.size)} ·{' '}
                         <span
                           className={
                             isProtected ? 'text-[#10B981]' : 'text-[#9CA3AF]'

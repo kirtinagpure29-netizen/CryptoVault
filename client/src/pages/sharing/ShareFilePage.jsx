@@ -422,7 +422,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               <div className="text-xs leading-relaxed">
                 <p className="font-medium text-[#F8FAFC]">Require extra temporary password (optional)</p>
                 <p className="text-[#94A3B8]">
-                  Off by default ? recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
+                  Off by default — recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
                 </p>
               </div>
             </label>
