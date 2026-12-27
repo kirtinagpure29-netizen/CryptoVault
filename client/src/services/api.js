@@ -309,7 +309,7 @@ export const shareApi = {
 
     const res = await fetchWithTimeout(
       `/api/shares/${encodeURIComponent(id)}/preview`,
-      { headers },
+      { headers, credentials: 'include' },
       90000
     );
     if (!res.ok) {
@@ -330,7 +330,7 @@ export const shareApi = {
 
     const res = await fetchWithTimeout(
       `/api/shares/${encodeURIComponent(id)}/download`,
-      { headers },
+      { headers, credentials: 'include' },
       90000
     );
     if (!res.ok) {
