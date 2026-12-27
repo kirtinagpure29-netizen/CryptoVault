@@ -58,8 +58,8 @@ const TEAM_MEMBERS = [
   {
     initials: 'KN',
     name: 'Kirti Nagpure',
-    role: 'Authentication & Identity Lead',
-    summary: 'Landing experience, accounts, login security, and the OTP-locked Passkey Vault.',
+    role: 'Project, Auth & Platform Lead',
+    summary: 'Authentication, @username identity & sharing, OTP-locked Passkey Vault, UI/UX, security hardening, and live deployment.',
   },
   {
     initials: 'MM',
@@ -71,7 +71,7 @@ const TEAM_MEMBERS = [
     initials: 'VM',
     name: 'Varsha Mhais',
     role: 'File Sharing Lead',
-    summary: 'Direct @username sharing, email access links, permissions, and instant revocation.',
+    summary: 'Email access links, sharing permissions, link expiration, access history, and instant revocation.',
   },
   {
     initials: 'VL',
