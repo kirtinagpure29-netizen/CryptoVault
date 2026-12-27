@@ -504,9 +504,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
   // 1. Context: files owned by user, registered recipients, recent shares
   app.get('/api/shares/context', requireAuth, async (req, res) => {
     try {
-      const [userFiles, allUsers, recentGrants] = await Promise.all([
+      const [userFiles, recentGrants] = await Promise.all([
         File.find(ownerFilter(req.authUser)).sort({ createdAt: -1 }).lean(),
-        User.find({ emailVerified: true }).sort({ fullName: 1 }).lean(),
         Share.find({ senderId: req.authUser.id }).sort({ createdAt: -1 }).limit(20).lean(),
       ]);
 
@@ -522,15 +521,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         txHash: f.txHash,
       }));
 
-      const recipients = allUsers
-        .filter((u) => u.email.toLowerCase() !== req.authUser.email.toLowerCase())
-        .map((u) => ({
-          id: u.id,
-          name: u.fullName,
-          email: u.email,
-          department: u.department || 'Member',
-          publicKeyFingerprint: makeFingerprint(u.email),
-        }));
+      // Recipients are never bulk-listed; resolved only via explicit @username lookup.
+      const recipients = [];
 
       res.json({
         files,

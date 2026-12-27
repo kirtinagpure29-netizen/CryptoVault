@@ -187,13 +187,13 @@ export default function MyFilesPage({
       label: 'Fragments',
       render: (row) => (
         <Badge variant="purple">
-          <Layers size={12} /> {row.fragments} chunks
+          <Layers size={12} /> {row.fragments} {row.fragments === 1 ? 'chunk' : 'chunks'}
         </Badge>
       ),
     },
     {
       key: 'recovery',
-      label: 'AIRP Recovery',
+      label: 'Recovery',
       render: (row) => (
         <Badge variant={row.recoveryEnabled ? 'cyan' : 'purple'}>
           {row.recoveryEnabled ? 'Recovery ON' : 'Recovery OFF'}
@@ -259,7 +259,7 @@ export default function MyFilesPage({
   return (
     <AppLayout activeRoute="files" onNavigate={onNavigate}>
       <PageHeader
-        title="My Files / File Explorer"
+        title="My Files"
         subtitle="Your files are automatically secured and verified in the background for safe access anytime."
         actions={
           <Button variant="primary" onClick={() => onNavigate?.('upload')}>
@@ -295,7 +295,7 @@ export default function MyFilesPage({
 
         <Card className="fm-stat-card">
           <div>
-            <p style={{ fontSize: '0.8rem' }}>On-Chain Verified</p>
+            <p style={{ fontSize: '0.8rem' }}>Integrity Verified</p>
             <h2 style={{ fontSize: '1.5rem', marginTop: '4px' }}>
               {vaultStats.verifiedCount} / {vaultStats.totalCount}
             </h2>
@@ -307,7 +307,7 @@ export default function MyFilesPage({
 
         <Card className="fm-stat-card">
           <div>
-            <p style={{ fontSize: '0.8rem' }}>AIRP Protected</p>
+            <p style={{ fontSize: '0.8rem' }}>Recovery Protected</p>
             <h2 style={{ fontSize: '1.5rem', marginTop: '4px' }}>{vaultStats.airpCount}</h2>
           </div>
           <div className="fm-stat-icon">
@@ -411,10 +411,10 @@ export default function MyFilesPage({
                     </div>
                     <div className="fm-grid-meta-row">
                       <span>Fragments</span>
-                      <strong style={{ color: 'var(--text-primary)' }}>{file.fragments} chunks</strong>
+                      <strong style={{ color: 'var(--text-primary)' }}>{file.fragments} {file.fragments === 1 ? 'chunk' : 'chunks'}</strong>
                     </div>
                     <div className="fm-grid-meta-row">
-                      <span>AIRP Recovery</span>
+                      <span>Recovery</span>
                       <strong style={{ color: file.recoveryEnabled ? 'var(--accent-cyan)' : 'var(--text-secondary)' }}>
                         {file.recoveryEnabled ? 'ON' : 'OFF'}
                       </strong>

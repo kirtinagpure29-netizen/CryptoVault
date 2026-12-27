@@ -354,7 +354,7 @@ app.post('/api/auth/register', async (req, res) => {
     handle: assignedHandle,
     email: cleanEmail,
     role: isFirstUser ? 'Admin' : 'User',
-    department: 'Authentication & Platform',
+    department: '',
     bio: 'CryptoVault workspace member.',
     passwordSalt: salt,
     passwordHash: hash,

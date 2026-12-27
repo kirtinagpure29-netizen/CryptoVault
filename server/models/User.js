@@ -6,7 +6,7 @@ const userSchema = new mongoose.Schema({
   handle: { type: String, required: true, lowercase: true, trim: true, index: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   role: { type: String, default: 'User' },
-  department: { type: String, default: 'Authentication & Platform' },
+  department: { type: String, default: '' },
   bio: { type: String, default: 'CryptoVault workspace member.' },
   passwordSalt: { type: String, required: true },
   passwordHash: { type: String, required: true },
