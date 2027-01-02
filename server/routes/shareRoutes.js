@@ -175,7 +175,11 @@ const serializeShare = (doc) => {
     senderEmail: doc.senderEmail,
     recipientId: doc.recipientId,
     recipientName: doc.recipientName,
-    recipientEmail: doc.recipientEmail,
+    recipientHandle: doc.recipientHandle || '',
+    recipientEmail:
+      doc.channel === 'email' || doc.shareChannel === 'email' || !doc.recipientRegistered
+        ? doc.recipientEmail
+        : '',
     recipientRegistered: doc.recipientRegistered,
     recipientFingerprint: doc.recipientFingerprint,
     channel: doc.channel,
@@ -504,9 +508,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
   // 1. Context: files owned by user, registered recipients, recent shares
   app.get('/api/shares/context', requireAuth, async (req, res) => {
     try {
-      const [userFiles, allUsers, recentGrants] = await Promise.all([
+      const [userFiles, recentGrants] = await Promise.all([
         File.find(ownerFilter(req.authUser)).sort({ createdAt: -1 }).lean(),
-        User.find({ emailVerified: true }).sort({ fullName: 1 }).lean(),
         Share.find({ senderId: req.authUser.id }).sort({ createdAt: -1 }).limit(20).lean(),
       ]);
 
@@ -522,15 +525,8 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         txHash: f.txHash,
       }));
 
-      const recipients = allUsers
-        .filter((u) => u.email.toLowerCase() !== req.authUser.email.toLowerCase())
-        .map((u) => ({
-          id: u.id,
-          name: u.fullName,
-          email: u.email,
-          department: u.department || 'Member',
-          publicKeyFingerprint: makeFingerprint(u.email),
-        }));
+      // Recipients are never bulk-listed; resolved only via explicit @username lookup.
+      const recipients = [];
 
       res.json({
         files,
@@ -551,7 +547,10 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
     if (!cleanHandle || cleanHandle.length < 3) {
       return res.status(400).json({ error: 'Enter a valid @username (min 3 characters).' });
     }
-    const matched = await User.findOne({ handle: cleanHandle }).select('id fullName handle email emailVerified').lean();
+    const escapedHandle = cleanHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matched = await User.findOne({ handle: { $regex: '^' + escapedHandle + '$', $options: 'i' } })
+      .select('id fullName handle email emailVerified')
+      .lean();
     if (!matched) {
       return res.status(404).json({ error: `No user found with @${cleanHandle}.` });
     }
@@ -644,6 +643,7 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
         senderEmail: req.authUser.email.toLowerCase(),
         recipientId: recipient.id,
         recipientName: recipient.fullName,
+        recipientHandle: String(recipient.handle || '').toLowerCase(),
         recipientEmail: recipient.email.toLowerCase(),
         recipientRegistered: true,
         recipientFingerprint: makeFingerprint(recipient.email),
@@ -1045,64 +1045,88 @@ export const registerShareRoutes = (app, requireAuth, sendEmail, recordActivity)
 
   // 12. Preview shared file (requires View)
   app.get('/api/shares/:id/preview', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
 
-    const access = await assertRecipientAccess(share, req, 'view');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
+      const access = await assertRecipientAccess(share, req, 'view');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    const file = await File.findOne({ _id: share.fileMongoId }).lean();
-    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    if (file.isEncrypted) {
-  const plainBuffer = await readDecryptedShareBuffer(file);
-  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
-  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
-  return res.send(plainBuffer);
-}
-const streamed = await streamStoredFileToResponse(file, res, {
-  disposition: 'inline',
-  fileName: file.originalName,
-});
-if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+      if (file.isEncrypted) {
+        const plainBuffer = await readDecryptedShareBuffer(file);
+        if (!plainBuffer) return res.status(404).json({ error: 'File missing on server. Please re-upload it.' });
+        res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+        return res.send(plainBuffer);
+      }
+      const streamed = await streamStoredFileToResponse(file, res, {
+        disposition: 'inline',
+        fileName: file.originalName,
+      });
+      if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+    } catch (err) {
+      console.error('Shared preview failed:', err);
+      const msg = String(err?.message || '');
+      if (msg.includes('unable to authenticate') || msg.includes('Invalid key wrapper')) {
+        return res.status(422).json({
+          error: 'This file was encrypted with a different server key (e.g. uploaded locally). Please re-upload it on the live site.',
+        });
+      }
+      return res.status(500).json({ error: msg || 'Shared preview failed.' });
+    }
   });
 
   // 13. Download shared file (requires Download permission)
   app.get('/api/shares/:id/download', requireAuth, async (req, res) => {
-    const share = await Share.findOne({ id: req.params.id });
-    if (!share) return res.status(404).json({ error: 'Share not found.' });
+    try {
+      const share = await Share.findOne({ id: req.params.id });
+      if (!share) return res.status(404).json({ error: 'Share not found.' });
 
-    const access = await assertRecipientAccess(share, req, 'download');
-    if (!access.ok) return res.status(access.status).json({ error: access.error });
+      const access = await assertRecipientAccess(share, req, 'download');
+      if (!access.ok) return res.status(access.status).json({ error: access.error });
 
-    const file = await File.findOne({ _id: share.fileMongoId }).lean();
-    if (!file) return res.status(404).json({ error: 'File no longer exists.' });
+      const file = await File.findOne({ _id: share.fileMongoId }).lean();
+      if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-    if (file.isEncrypted) {
-  const plainBuffer = await readDecryptedShareBuffer(file);
-  if (!plainBuffer) return res.status(404).json({ error: 'File missing on server.' });
-  res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
-  res.send(plainBuffer);
-} else {
-  const streamed = await streamStoredFileToResponse(file, res, {
-    disposition: 'attachment',
-    fileName: file.originalName,
-  });
-  if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
-}
-    share.downloadsCount = (share.downloadsCount || 0) + 1;
-    await share.save();
+      if (file.isEncrypted) {
+        const plainBuffer = await readDecryptedShareBuffer(file);
+        if (!plainBuffer) return res.status(404).json({ error: 'File missing on server. Please re-upload it.' });
+        res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(file.originalName)}"`);
+        res.send(plainBuffer);
+      } else {
+        const streamed = await streamStoredFileToResponse(file, res, {
+          disposition: 'attachment',
+          fileName: file.originalName,
+        });
+        if (!streamed) return res.status(404).json({ error: 'File missing on server.' });
+      }
 
-    await logShareEvent({
-      share,
-      category: 'download',
-      eventLabel: `Downloaded file (${share.downloadsCount} total)`,
-      actorUser: req.authUser,
-      actorRole: 'Recipient',
-      outcome: 'Success',
-    });
+      share.downloadsCount = (share.downloadsCount || 0) + 1;
+      await share.save();
+
+      await logShareEvent({
+        share,
+        category: 'download',
+        eventLabel: `Downloaded file (${share.downloadsCount} total)`,
+        actorUser: req.authUser,
+        actorRole: 'Recipient',
+        outcome: 'Success',
+      });
+    } catch (err) {
+      console.error('Shared download failed:', err);
+      if (res.headersSent) return;
+      const msg = String(err?.message || '');
+      if (msg.includes('unable to authenticate') || msg.includes('Invalid key wrapper')) {
+        return res.status(422).json({
+          error: 'This file was encrypted with a different server key (e.g. uploaded locally). Please re-upload it on the live site.',
+        });
+      }
+      return res.status(500).json({ error: msg || 'Shared download failed.' });
+    }
   });
 
   // 14. Edit shared text content (requires Edit permission)
@@ -1337,7 +1361,7 @@ if (!streamed) return res.status(404).json({ error: 'File missing on server.' })
       const file = await File.findOne({ _id: share.fileMongoId }).lean();
       if (!file) return res.status(404).json({ error: 'File no longer exists.' });
 
-      const plainBuffer = await readDecryptedFileBuffer(file);
+      const plainBuffer = await readDecryptedShareBuffer(file);
       if (!plainBuffer) {
         return res.status(404).json({ error: 'File missing on server. Please re-upload this file.' });
       }

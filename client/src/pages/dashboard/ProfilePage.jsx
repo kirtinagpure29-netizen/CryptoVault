@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Laptop, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, Save } from 'lucide-react';
 import {
   Button,
   Card,
   Input,
   PageHeader,
-  Table,
   Textarea,
 } from '../../components/ui/index.js';
 import { member1Api } from '../../services/api.js';
 
-export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked }) {
+export function ProfilePage({ user, onProfileUpdated }) {
   const [fullName, setFullName] = useState(user.fullName);
   const [handle, setHandle] = useState(user.handle);
   const [department, setDepartment] = useState(user.department);
@@ -52,73 +51,12 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
     }
   };
 
-  const handleRevoke = async (sessionId) => {
-    try {
-      await member1Api.revokeSession(sessionId);
-      onSessionRevoked(sessionId);
-    } catch (err) {
-      setError(err.message || 'Unable to revoke session.');
-    }
-  };
-
-  const sessionColumns = [
-    {
-      key: 'device',
-      header: 'Device & Browser',
-      render: (row) => (
-        <div className="flex items-center gap-2.5">
-          <Laptop className="w-4 h-4 text-[#3B82F6] shrink-0" />
-          <div>
-            <p className="text-sm font-medium text-[#F3F4F6]">{row.device}</p>
-            <p className="text-xs text-[#9CA3AF]">{row.location}</p>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'ipAddress',
-      header: 'IP Address',
-      render: (row) => (
-        <span className="tabular-data text-xs text-[#9CA3AF]">
-          {row.ipAddress}
-        </span>
-      ),
-    },
-    {
-      key: 'lastActive',
-      header: 'Last Active',
-      render: (row) => (
-        <span className="text-xs text-[#F3F4F6]">
-          {row.current ? 'Current session' : row.lastActive}
-        </span>
-      ),
-    },
-    {
-      key: 'action',
-      header: 'Action',
-      align: 'right',
-      render: (row) =>
-        row.current ? (
-          <span className="text-xs font-medium text-[#3B82F6]">Active</span>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleRevoke(row.id)}
-            icon={<Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />}
-          >
-            Revoke
-          </Button>
-        ),
-    },
-  ];
-
   return (
     <div className="space-y-6 cv-animate-in">
       <PageHeader
         kicker="Identity Management"
         title="User Profile"
-        description="Manage your CryptoVault profile, verified email details, and active device sessions."
+        description="Manage your CryptoVault profile, verified email details, and workspace identity."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -137,7 +75,7 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
               @{user.handle}
             </p>
             <p className="text-xs text-[#9CA3AF] mt-1">
-              {user.role} · {user.department}
+              {user.role} ? {user.department}
             </p>
           </div>
 
@@ -223,17 +161,6 @@ export function ProfilePage({ user, sessions, onProfileUpdated, onSessionRevoked
           </form>
         </Card>
       </div>
-
-      <Card
-        title="Active Device Sessions"
-        subtitle="Review browsers currently authenticated with your Bearer session."
-      >
-        <Table
-          columns={sessionColumns}
-          data={sessions}
-          rowKey={(row) => row.id}
-        />
-      </Card>
     </div>
   );
 }

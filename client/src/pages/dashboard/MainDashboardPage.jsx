@@ -4,16 +4,26 @@ import {
   FileText,
   FolderOpen,
   HardDrive,
-  Settings,
   ShieldCheck,
 } from 'lucide-react';
 import {
-  Button,
   Card,
   LoadingState,
   PageHeader,
 } from '../../components/ui/index.js';
 import { fileApi } from '../../services/api.js';
+
+function formatFileSize(value) {
+  if (typeof value === 'string' && /[A-Za-z]/.test(value)) return value;
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 'Encrypted';
+  if (num < 1024) return `${num} B`;
+  const kb = num / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(2)} MB`;
+  return `${(mb / 1024).toFixed(2)} GB`;
+}
 
 function formatTotalBytes(files) {
   let total = 0;
@@ -91,16 +101,6 @@ export function MainDashboardPage({
         kicker="Overview"
         title={`Welcome back, ${firstName}`}
         description="Your encrypted files at a glance."
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onNavigate('settings')}
-            icon={<Settings className="w-4 h-4" />}
-          >
-            Settings
-          </Button>
-        }
       />
 
       {/* 3-Column Vault KPI Row */}
@@ -113,7 +113,7 @@ export function MainDashboardPage({
               <div>
                 <p className="text-xs font-medium text-[#9CA3AF]">Total Files</p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : vaultFiles.length}
+                  {loadingFiles ? '—' : vaultFiles.length}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   Encrypted in vault
@@ -132,7 +132,7 @@ export function MainDashboardPage({
                   Recovery Protected
                 </p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : protectedFilesCount}
+                  {loadingFiles ? '—' : protectedFilesCount}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   With backup parity
@@ -148,10 +148,10 @@ export function MainDashboardPage({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-[#9CA3AF]">
-                  Vault Storage
+                  Encryption
                 </p>
                 <p className="text-2xl font-semibold text-[#F3F4F6] tabular-data mt-2">
-                  {loadingFiles ? '?' : totalSizeLabel || 'AES-256'}
+                  {loadingFiles ? '—' : 'AES-256-GCM'}
                 </p>
                 <p className="text-xs text-[#6B7280] mt-1.5">
                   Encrypted at rest
@@ -220,7 +220,7 @@ export function MainDashboardPage({
                         {fileName}
                       </p>
                       <p className="text-xs text-[#6B7280] mt-0.5 truncate">
-                        {file.size || file.formattedSize || 'Encrypted'} ?{' '}
+                        {formatFileSize(file.sizeBytes ?? file.rawSize ?? file.formattedSize ?? file.size)} ·{' '}
                         <span
                           className={
                             isProtected ? 'text-[#10B981]' : 'text-[#9CA3AF]'

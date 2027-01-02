@@ -106,7 +106,7 @@ export function RegisterPage({ onNavigateAuth, onBackHome, onRegisterSuccess }) 
           label="Username (for login & in-app sharing)"
           type="text"
           autoComplete="username"
-          placeholder="e.g. kirti.nagpure"
+          placeholder="e.g. your.name"
           value={username}
           onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').toLowerCase())}
           required

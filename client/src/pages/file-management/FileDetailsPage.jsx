@@ -95,7 +95,7 @@ export default function FileDetailsPage({
         );
       } else {
         setAirpMessage(
-          `Tampering detected at ${currentFile.corruptedFragment || 'fragment'}, and AIRP Recovery is OFF for this file.`
+          `Tampering detected at ${currentFile.corruptedFragment || 'fragment'}, and Recovery is OFF for this file.`
         );
       }
     } else {
@@ -191,7 +191,7 @@ export default function FileDetailsPage({
               <h3 style={{ fontSize: '1.05rem' }}>Cloud Storage & Blockchain Record</h3>
             </div>
             <Badge variant={currentFile.recoveryEnabled ? 'cyan' : 'purple'}>
-              {currentFile.recoveryEnabled ? 'AIRP Recovery ON' : 'AIRP Recovery OFF'}
+              {currentFile.recoveryEnabled ? 'Recovery ON' : 'Recovery OFF'}
             </Badge>
           </div>
 

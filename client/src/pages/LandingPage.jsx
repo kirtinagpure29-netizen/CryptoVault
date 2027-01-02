@@ -2,13 +2,15 @@
 import {
   ArrowRight,
   ChevronDown,
-  Download,
+  Copy,
   FileKey2,
   KeyRound,
   Lock,
+  Mail,
   ShieldCheck,
   Upload,
   UserX,
+  X,
 } from 'lucide-react';
 
 const TRUST_STRIP = [
@@ -28,20 +30,20 @@ const WORKFLOW_STEPS = [
   {
     number: '02',
     title: 'Set Permissions',
-    description: 'Pick View Only or Download, choose a time limit, and add a share passkey.',
+    description: 'Pick View Only or View & Download, choose a time limit, and add an optional share passkey.',
     icon: FileKey2,
   },
   {
     number: '03',
     title: 'Share Safely',
-    description: 'Send access directly to a teammate without sharing your login password.',
+    description: 'Share directly by @username or via email without sharing your login password.',
     icon: ShieldCheck,
   },
   {
     number: '04',
     title: 'Manage or Revoke',
     description: 'Track opens and remove access anytime with a single click.',
-    icon: Download,
+    icon: UserX,
   },
 ];
 
@@ -52,16 +54,43 @@ const WHY_PILLARS = [
   { title: 'Simple to Use', text: 'Clean security tools anyone can understand immediately.' },
 ];
 
+const TEAM_MEMBERS = [
+  {
+    initials: 'KN',
+    name: 'Kirti Nagpure',
+    role: 'Project, Auth & Platform Lead',
+    summary: 'Authentication, @username identity & sharing, OTP-locked Passkey Vault, UI/UX, and live deployment.',
+  },
+  {
+    initials: 'MM',
+    name: 'Mansi More',
+    role: 'Encrypted Storage Lead',
+    summary: 'File encryption, uploads, vault management, and Google Drive backup.',
+  },
+  {
+    initials: 'VM',
+    name: 'Varsha Mhais',
+    role: 'File Sharing Lead',
+    summary: 'Email access links, sharing permissions, link expiration, access history, and instant revocation.',
+  },
+  {
+    initials: 'VL',
+    name: 'Vaibhavi Lokhande',
+    role: 'Security & Integrity Lead',
+    summary: 'Audit tracking, tamper verification, and blockchain-backed integrity checks.',
+  },
+];
+
 const FAQS = [
   {
     question: 'How does file sharing work in CryptoVault?',
     answer:
-      'Pick a file, choose a recipient, set View Only or View & Download permissions, pick how long access lasts, and add a separate share passkey. Only that recipient with the passkey can open it.',
+      'Pick a file, choose a recipient by @username or email, set View Only or View & Download permissions, and choose how long access lasts. Direct @username shares open inside the recipient account, and email shares use a separate temporary passkey.',
   },
   {
     question: 'Does the recipient ever see my main account password?',
     answer:
-      'No. Each shared file uses its own separate passkey, so your personal login and private files always stay completely separate.',
+      'No. Shared files never expose your personal login credentials. Email shares use their own separate temporary passkey.',
   },
   {
     question: 'What is the difference between View Only and View & Download?',
@@ -79,6 +108,143 @@ const FAQS = [
       'Click "Forgot password?" on the Sign In page and enter your email. We send a one-time reset link straight to your inbox.',
   },
 ];
+
+const CONTACT_EMAIL = 'cryptovaultteam4@gmail.com';
+
+const TRUST_CONTENT = {
+  privacy: {
+    title: 'Privacy Policy',
+    updated: 'Last updated: December 2026',
+    sections: [
+      {
+        heading: 'Information We Store',
+        body: 'When you create an account, we store your full name, @username, email address, hashed password (PBKDF2-SHA256), and optional profile details. Files you upload are encrypted with AES-256-GCM before storage.',
+      },
+      {
+        heading: 'Passkey Vault & Security',
+        body: 'Entries stored in your Passkey Vault are encrypted with AES-256-GCM and locked behind a one-time email verification code (OTP). Session cookies are HttpOnly and protected with HTTPS security headers.',
+      },
+      {
+        heading: 'Third-Party Services',
+        body: 'Verification codes, login alerts, and share emails are delivered via Brevo. If you voluntarily connect Google Drive, encrypted copies of your chosen files are uploaded to your own Drive account. Integrity hashes can be recorded on the Ethereum Sepolia test network when configured (no file contents are ever placed on-chain).',
+      },
+      {
+        heading: 'Your Control & Deletion',
+        body: 'You can revoke any shared file link immediately and permanently delete your account from Settings. Deleting your account removes your authentication record and active sessions.',
+      },
+    ],
+  },
+  terms: {
+    title: 'Terms of Service',
+    updated: 'Last updated: December 2026',
+    sections: [
+      {
+        heading: 'Acceptable Use',
+        body: 'You agree to use CryptoVault only for lawful purposes and only upload or share files you own or have permission to distribute.',
+      },
+      {
+        heading: 'Account Responsibility',
+        body: 'Keep your login password and email account secure. You are responsible for access granted through your account, including any @username or email share links you create.',
+      },
+      {
+        heading: 'Access Control & Availability',
+        body: 'CryptoVault is provided as an academic software prototype without uptime or data-loss warranties. Please maintain independent backups of critical files.',
+      },
+      {
+        heading: 'Changes to These Terms',
+        body: 'We may update these terms as the platform evolves. Continued use of CryptoVault after updates indicates acceptance of the revised terms.',
+      },
+    ],
+  },
+};
+
+function TrustModal({ activeDoc, onClose }) {
+  const [copied, setCopied] = useState(false);
+  if (!activeDoc) return null;
+
+  const copyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-[14px] bg-[#131720] border border-white/[0.10] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 flex items-center justify-between px-6 py-4 border-b border-white/[0.08] bg-[#131720]">
+          <div>
+            <h3 className="text-base font-semibold text-[#F3F4F6]">
+              {activeDoc === 'contact' ? 'Contact CryptoVault' : TRUST_CONTENT[activeDoc].title}
+            </h3>
+            {activeDoc !== 'contact' && (
+              <p className="text-xs text-[#9CA3AF] mt-0.5">{TRUST_CONTENT[activeDoc].updated}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-white/[0.06] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-6 py-5 space-y-5 text-sm leading-relaxed text-[#9CA3AF]">
+          {activeDoc === 'contact' ? (
+            <>
+              <p>
+                Have a question about CryptoVault, found a bug, or need help with your account?
+                Reach out to our team directly.
+              </p>
+              <div className="rounded-[10px] bg-[#0E1117] border border-white/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Mail className="w-4 h-4 text-[#3B82F6] shrink-0" />
+                  <a
+                    href={`mailto:${CONTACT_EMAIL}`}
+                    className="text-sm font-medium text-[#F3F4F6] hover:text-[#60A5FA] truncate"
+                  >
+                    {CONTACT_EMAIL}
+                  </a>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyEmail}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#131720] border border-white/[0.10] text-xs font-medium text-[#F3F4F6] hover:bg-white/[0.06] cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </button>
+              </div>
+              <p className="text-xs text-[#6B7280]">
+                Built by Kirti Nagpure, Mansi More, Varsha Mhais, and Vaibhavi Lokhande.
+              </p>
+            </>
+          ) : (
+            TRUST_CONTENT[activeDoc].sections.map((section) => (
+              <div key={section.heading} className="space-y-1.5">
+                <h4 className="text-sm font-semibold text-[#F3F4F6]">{section.heading}</h4>
+                <p>{section.body}</p>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function VaultShieldVisual() {
   return (
@@ -200,6 +366,7 @@ function VaultShieldVisual() {
 
 export function LandingPage({ onSignIn, onGetStarted }) {
   const [openFaq, setOpenFaq] = useState(0);
+  const [trustDoc, setTrustDoc] = useState(null);
 
   const scrollToSection = (id) => {
     const el = document.getElementById(id);
@@ -286,8 +453,8 @@ export function LandingPage({ onSignIn, onGetStarted }) {
               </h1>
 
               <p className="text-base leading-relaxed text-[#9CA3AF] max-w-[48ch]">
-                Keep your private files locked safely, share them with time limits and
-                a separate passkey, and revoke access anytime.
+                Keep your private files locked safely, share directly by @username or
+                via email with a separate passkey, and revoke access anytime.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -404,6 +571,34 @@ export function LandingPage({ onSignIn, onGetStarted }) {
                 </div>
               ))}
             </div>
+
+            {/* Meet the Team */}
+            <div className="space-y-6">
+              <div>
+                <p className="text-xs font-medium text-[#3B82F6] mb-1.5">Built By</p>
+                <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F4F6]">
+                  Meet the Team
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {TEAM_MEMBERS.map((member) => (
+                  <div
+                    key={member.name}
+                    className="rounded-[12px] bg-[#0E1117] border border-white/[0.08] p-5 flex flex-col gap-3"
+                  >
+                    <div className="w-10 h-10 rounded-[10px] bg-[#2563EB]/15 border border-[#2563EB]/30 flex items-center justify-center text-xs font-semibold text-[#60A5FA]">
+                      {member.initials}
+                    </div>
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-[#F3F4F6]">{member.name}</p>
+                      <p className="text-xs font-medium text-[#60A5FA]">{member.role}</p>
+                      <p className="text-xs text-[#9CA3AF] leading-relaxed pt-1">{member.summary}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -458,7 +653,7 @@ export function LandingPage({ onSignIn, onGetStarted }) {
             <span>CryptoVault</span>
           </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <button type="button" onClick={() => scrollToSection('how-it-works')} className="hover:text-[#F3F4F6] transition-colors cursor-pointer">
               How It Works
             </button>
@@ -468,11 +663,22 @@ export function LandingPage({ onSignIn, onGetStarted }) {
             <button type="button" onClick={() => scrollToSection('faqs')} className="hover:text-[#F3F4F6] transition-colors cursor-pointer">
               FAQs
             </button>
+            <button type="button" onClick={() => setTrustDoc('privacy')} className="hover:text-[#F3F4F6] transition-colors cursor-pointer">
+              Privacy Policy
+            </button>
+            <button type="button" onClick={() => setTrustDoc('terms')} className="hover:text-[#F3F4F6] transition-colors cursor-pointer">
+              Terms
+            </button>
+            <button type="button" onClick={() => setTrustDoc('contact')} className="hover:text-[#F3F4F6] transition-colors cursor-pointer">
+              Contact
+            </button>
           </div>
 
           <p>&copy; {new Date().getFullYear()} CryptoVault</p>
         </div>
       </footer>
+
+      <TrustModal activeDoc={trustDoc} onClose={() => setTrustDoc(null)} />
     </div>
   );
 }

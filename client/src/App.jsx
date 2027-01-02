@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, {useEffect, useState, useRef} from 'react';
 import {
   FILE_NAV_ITEMS,
   SECURITY_ITEMS,
@@ -46,7 +46,7 @@ import { AccessHistoryPage } from './pages/sharing/AccessHistoryPage';
 import { RevokeAccessPage } from './pages/sharing/RevokeAccessPage';
 
 const ACCOUNT_TABS = [
-  { id: 'profile', label: 'Profile & Sessions' },
+  { id: 'profile', label: 'Profile' },
   { id: 'settings', label: 'Security Settings' },
 ];
 
@@ -264,6 +264,34 @@ export default function App() {
     refreshBootstrapStatus();
   };
 
+
+  // Idle Session Timeout enforcement (uses Settings -> sessionTimeoutMinutes)
+  const signOutRef = useRef(handleSignOut);
+  signOutRef.current = handleSignOut;
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const minutes = Number(settings?.sessionTimeoutMinutes) || 30;
+    const timeoutMs = Math.max(1, minutes) * 60 * 1000;
+    let timerId;
+
+    const resetTimer = () => {
+      if (timerId) clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        signOutRef.current?.();
+      }, timeoutMs);
+    };
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((evt) => window.addEventListener(evt, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      if (timerId) clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [isAuthenticated, settings?.sessionTimeoutMinutes]);
+
   if (isRestoringSession) {
     return (
       <div className="min-h-screen app-canvas-bg text-[#F3F4F6] flex items-center justify-center px-4">
@@ -274,6 +302,7 @@ export default function App() {
       </div>
     );
   }
+
 
   if (!isAuthenticated || !user) {
     if (publicView === 'landing') {

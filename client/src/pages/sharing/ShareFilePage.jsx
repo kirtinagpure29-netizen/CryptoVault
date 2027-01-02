@@ -17,6 +17,19 @@ const DURATION_PRESETS = [
   { id: 'never', label: 'Until Revoked', hours: null },
 ];
 
+function formatShortExpiry(value) {
+  if (!value) return 'Until revoked';
+  const d = new Date(String(value).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
+
 export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing = false }) {
   const [files, setFiles] = useState([]);
   const [recipients, setRecipients] = useState([]);
@@ -74,15 +87,10 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
     try {
       const data = await shareApi.getContext();
       const loadedFiles = data.files?.length ? data.files : propFiles;
-      const loadedRecipients = data.recipients || [];
       setFiles(loadedFiles);
-      setRecipients(loadedRecipients);
       setGrants(data.grants || []);
       setSelectedFileId((prev) =>
         loadedFiles.some((f) => f.mongoId === prev) ? prev : loadedFiles[0]?.mongoId || ''
-      );
-      setSelectedRecipientId((prev) =>
-        loadedRecipients.some((r) => r.id === prev) ? prev : loadedRecipients[0]?.id || ''
       );
     } catch (err) {
       setErrorMsg(err.message || 'Unable to load files.');
@@ -97,7 +105,9 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
 
   const selectedFile = files.find((f) => f.mongoId === selectedFileId) || files[0] || null;
   const selectedRecipient =
-    recipients.find((r) => r.id === selectedRecipientId) || recipients[0] || null;
+    lookupResult && lookupResult.id === selectedRecipientId
+      ? lookupResult
+      : recipients.find((r) => r.id === selectedRecipientId) || null;
   const isViewOnly = !allowDownload && !allowReshare;
 
   const handleCopyPasskey = async (value) => {
@@ -177,7 +187,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       render: (row) => (
         <div className="min-w-0">
           <p className="text-sm font-medium text-[#F8FAFC] truncate max-w-[180px]">{row.recipientName}</p>
-          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.recipientEmail}</p>
+          <p className="text-xs text-[#94A3B8] truncate max-w-[180px]">{row.recipientHandle ? `@${row.recipientHandle}` : row.recipientEmail || 'In-app account'}</p>
         </div>
       ),
     },
@@ -195,7 +205,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
       header: 'Expires',
       render: (row) => (
         <span className="text-xs text-[#94A3B8] whitespace-nowrap">
-          {row.expiresAt || 'Until revoked'}
+          {formatShortExpiry(row.expiresAt)}
         </span>
       ),
     },
@@ -250,8 +260,8 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <Card className="xl:col-span-5">
+      <div className="grid grid-cols-1 2xl:grid-cols-12 gap-6 items-start">
+        <Card className="2xl:col-span-5">
           <form onSubmit={handleShare} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-[#CBD5E1] mb-1.5">1. Select File</label>
@@ -279,8 +289,13 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
                   type="text"
                   value={usernameQuery}
                   onChange={(e) => {
-                    setUsernameQuery(e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').toLowerCase());
+                    const next = e.target.value.replace(/[^a-zA-Z0-9._@]/g, '').toLowerCase();
+                    setUsernameQuery(next);
                     setLookupError('');
+                    if (lookupResult && next.replace(/^@+/, '') !== String(lookupResult.handle || '').toLowerCase()) {
+                      setLookupResult(null);
+                      setSelectedRecipientId('');
+                    }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
@@ -306,21 +321,11 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
                   Selected: <strong>@{lookupResult.handle}</strong> ({lookupResult.name})
                 </div>
               )}
-              <select
-                value={selectedRecipientId}
-                onChange={(e) => setSelectedRecipientId(e.target.value)}
-                className="w-full h-10 px-3 rounded-[8px] bg-[#0B0E14] border border-white/12 text-sm text-[#F8FAFC] focus:outline-none focus:border-[#3B82F6]"
-              >
-                {recipients.length === 0 ? (
-                  <option value="">No other registered users yet</option>
-                ) : (
-                  recipients.map((rec) => (
-                    <option key={rec.id} value={rec.id}>
-                      {rec.name} ({rec.email})
-                    </option>
-                  ))
-                )}
-              </select>
+              {!lookupResult && (
+                <p className="text-xs text-[#64748B]">
+                  Enter an exact @username and click Find to select a recipient.
+                </p>
+              )}
             </div>
 
             <div>
@@ -417,7 +422,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               <div className="text-xs leading-relaxed">
                 <p className="font-medium text-[#F8FAFC]">Require extra temporary password (optional)</p>
                 <p className="text-[#94A3B8]">
-                  Off by default ? recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
+                  Off by default — recipients open directly inside their CryptoVault account. Turn on to require a separate passkey.
                 </p>
               </div>
             </label>
@@ -436,7 +441,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
         </Card>
 
         <Card
-          className="xl:col-span-7"
+          className="2xl:col-span-7"
           title="Recent Shares"
           headerAction={
             onNavigate && (
@@ -492,7 +497,7 @@ export function ShareFilePage({ files: propFiles = [], onNavigate, isRefreshing 
               <div className="text-xs text-[#CBD5E1] space-y-1">
                 <p>
                   <strong className="text-[#F8FAFC]">{confirmModalGrant.fileName}</strong> shared with{' '}
-                  <strong className="text-[#F8FAFC]">{confirmModalGrant.recipientEmail}</strong>
+                  <strong className="text-[#F8FAFC]">{confirmModalGrant.recipientHandle ? `@${confirmModalGrant.recipientHandle}` : confirmModalGrant.recipientEmail || confirmModalGrant.recipientName}</strong>
                 </p>
                 <p>
                   Permissions: {confirmModalGrant.permissionLabel} ·{' '}
