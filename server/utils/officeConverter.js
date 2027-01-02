@@ -21,6 +21,24 @@ function decodeXmlEntities(str = '') {
     .replace(/&apos;/g, "'");
 }
 
+function columnToLetter(colNumber) {
+  let num = colNumber;
+  let letters = '';
+  while (num > 0) {
+    const mod = (num - 1) % 26;
+    letters = String.fromCharCode(65 + mod) + letters;
+    num = Math.floor((num - 1) / 26);
+  }
+  return letters || 'A';
+}
+
+function formatBytes(bytes = 0) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
 function cellToText(cell) {
   if (cell.text !== undefined && cell.text !== null && cell.text !== '') {
     return String(cell.text);
@@ -54,35 +72,78 @@ async function convertDocxToHtml(plainBuffer) {
   return `<div class="office-doc">${body || '<p><em>This Word document has no readable text.</em></p>'}</div>`;
 }
 
+function renderSheetTable(sheetName, rowsMatrix) {
+  const maxCols = Math.max(1, ...rowsMatrix.map((r) => r.length));
+  const headerLetters = Array.from({ length: maxCols }, (_, i) => `<th>${columnToLetter(i + 1)}</th>`).join('');
+  const bodyRows = rowsMatrix.slice(0, 400).map((cells, rIdx) => {
+    const isHeader = rIdx === 0;
+    const tds = Array.from({ length: maxCols }, (_, cIdx) => {
+      const tag = isHeader ? 'th' : 'td';
+      return `<${tag}>${escapeHtml(cells[cIdx] ?? '')}</${tag}>`;
+    }).join('');
+    return `<tr><td class="office-row-num">${rIdx + 1}</td>${tds}</tr>`;
+  }).join('');
+
+  return `
+    <div class="office-sheet">
+      <div class="office-sheet-title">Sheet: ${escapeHtml(sheetName)} · ${rowsMatrix.length} rows</div>
+      <div class="office-table-wrap">
+        <table>
+          <thead><tr><th class="office-row-num">#</th>${headerLetters}</tr></thead>
+          <tbody>${bodyRows || '<tr><td colspan="2"><em>Empty sheet</em></td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 async function convertXlsxToHtml(plainBuffer) {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(plainBuffer);
 
   const sheetsHtml = [];
   workbook.eachSheet((worksheet) => {
-    const rowsHtml = [];
-    worksheet.eachRow({ includeEmpty: false }, (row, rowIndex) => {
-      const cellsHtml = [];
-      row.eachCell({ includeEmpty: true }, (cell) => {
-        const tag = rowIndex === 1 ? 'th' : 'td';
-        cellsHtml.push(`<${tag}>${escapeHtml(cellToText(cell))}</${tag}>`);
+    const matrix = [];
+    worksheet.eachRow({ includeEmpty: false }, (row) => {
+      const values = [];
+      row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        values[colNumber - 1] = cellToText(cell);
       });
-      if (cellsHtml.length > 0) {
-        rowsHtml.push(`<tr>${cellsHtml.join('')}</tr>`);
-      }
+      matrix.push(values);
     });
-
-    sheetsHtml.push(`
-      <div class="office-sheet">
-        <div class="office-sheet-title">Sheet: ${escapeHtml(worksheet.name)}</div>
-        <div class="office-table-wrap">
-          <table>${rowsHtml.join('') || '<tr><td><em>Empty sheet</em></td></tr>'}</table>
-        </div>
-      </div>
-    `);
+    sheetsHtml.push(renderSheetTable(worksheet.name, matrix));
   });
 
   return sheetsHtml.join('') || '<p><em>This Excel workbook has no sheets.</em></p>';
+}
+
+function convertCsvToHtml(plainBuffer, fileName) {
+  const text = plainBuffer.toString('utf8');
+  const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+  const matrix = lines.map((line) => {
+    const cells = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        cells.push(current);
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cells.push(current);
+    return cells;
+  });
+  return renderSheetTable(fileName || 'CSV Data', matrix);
 }
 
 function extractSlideRelsMap(zip, slideEntryName) {
@@ -108,6 +169,37 @@ function extractSlideRelsMap(zip, slideEntryName) {
   return map;
 }
 
+function extractTablesFromSlideXml(xml) {
+  const tablesHtml = [];
+  const tblRegex = /<a:tbl\b[^>]*>([\s\S]*?)<\/a:tbl>/gi;
+  let tblMatch;
+  while ((tblMatch = tblRegex.exec(xml)) !== null) {
+    const trRegex = /<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/gi;
+    const rows = [];
+    let trMatch;
+    while ((trMatch = trRegex.exec(tblMatch[1])) !== null) {
+      const tcRegex = /<a:tc\b[^>]*>([\s\S]*?)<\/a:tc>/gi;
+      const cells = [];
+      let tcMatch;
+      while ((tcMatch = tcRegex.exec(trMatch[1])) !== null) {
+        const texts = [];
+        const tRegex = /<a:t\b[^>]*>([\s\S]*?)<\/a:t>/gi;
+        let tMatch;
+        while ((tMatch = tRegex.exec(tcMatch[1])) !== null) {
+          texts.push(decodeXmlEntities(tMatch[1]));
+        }
+        const tag = rows.length === 0 ? 'th' : 'td';
+        cells.push(`<${tag}>${escapeHtml(texts.join(' ').trim())}</${tag}>`);
+      }
+      if (cells.length > 0) rows.push(`<tr>${cells.join('')}</tr>`);
+    }
+    if (rows.length > 0) {
+      tablesHtml.push(`<div class="office-table-wrap"><table>${rows.join('')}</table></div>`);
+    }
+  }
+  return tablesHtml;
+}
+
 function convertPptxToHtml(plainBuffer) {
   const zip = new AdmZip(plainBuffer);
   const slideEntries = zip
@@ -128,15 +220,14 @@ function convertPptxToHtml(plainBuffer) {
 
   const slidesHtml = slideEntries.map((entry, idx) => {
     const xml = entry.getData().toString('utf8');
-
-    // Ignore explicit slide background (<p:bg>) while keeping all slide pictures & shape images
     const xmlNoBg = xml.replace(/<p:bg\b[\s\S]*?<\/p:bg>/gi, '');
+    const tablesHtml = extractTablesFromSlideXml(xmlNoBg);
+    const xmlNoTables = xmlNoBg.replace(/<a:tbl\b[\s\S]*?<\/a:tbl>/gi, '');
 
-    // 1. Extract text paragraphs
     const paragraphs = [];
     const pRegex = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g;
     let pMatch;
-    while ((pMatch = pRegex.exec(xmlNoBg)) !== null) {
+    while ((pMatch = pRegex.exec(xmlNoTables)) !== null) {
       const tRegex = /<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g;
       const runs = [];
       let tMatch;
@@ -149,7 +240,6 @@ function convertPptxToHtml(plainBuffer) {
       }
     }
 
-    // 2. Extract embedded images (<a:blip r:embed="...">) from xmlNoBg
     const relsMap = extractSlideRelsMap(zip, entry.entryName);
     const imagesHtml = [];
     const seenTargets = new Set();
@@ -163,7 +253,6 @@ function convertPptxToHtml(plainBuffer) {
 
       const mime = getBrowserImageMime(targetPath);
       if (!mime) continue;
-
       const mediaEntry = zip.getEntry(targetPath);
       if (!mediaEntry) continue;
 
@@ -172,36 +261,51 @@ function convertPptxToHtml(plainBuffer) {
       totalEmbeddedBytes += imgBuffer.length;
 
       const dataUri = `data:${mime};base64,${imgBuffer.toString('base64')}`;
-      imagesHtml.push(
-        `<img src="${dataUri}" alt="Slide ${idx + 1} image" style="max-width:100%;max-height:280px;object-fit:contain;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.03);" />`
-      );
+      imagesHtml.push(`<img src="${dataUri}" alt="Slide ${idx + 1} image" class="office-slide-img" />`);
     }
 
-    let bodyHtml = '';
-    if (paragraphs.length > 0 && imagesHtml.length > 0) {
-      bodyHtml = `
-        <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;">
-          <div style="flex:1 1 260px;min-width:220px;">${paragraphs.join('')}</div>
-          <div style="flex:1 1 260px;display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-start;">${imagesHtml.join('')}</div>
-        </div>
-      `;
-    } else if (paragraphs.length > 0) {
-      bodyHtml = paragraphs.join('');
-    } else if (imagesHtml.length > 0) {
-      bodyHtml = `<div style="display:flex;flex-wrap:wrap;gap:10px;">${imagesHtml.join('')}</div>`;
-    } else {
-      bodyHtml = '<p><em>(No readable text or image on this slide)</em></p>';
-    }
+    const sections = [
+      paragraphs.join(''),
+      tablesHtml.join(''),
+      imagesHtml.length ? `<div class="office-slide-media">${imagesHtml.join('')}</div>` : '',
+    ].filter(Boolean);
 
     return `
       <div class="office-slide">
-        <div class="office-slide-head">Slide ${idx + 1}</div>
-        <div class="office-slide-body">${bodyHtml}</div>
+        <div class="office-slide-head">Slide ${idx + 1} of ${slideEntries.length}</div>
+        <div class="office-slide-body">${sections.join('') || '<p><em>(No readable text or image on this slide)</em></p>'}</div>
       </div>
     `;
   });
 
   return slidesHtml.join('');
+}
+
+function convertZipToHtml(plainBuffer) {
+  const zip = new AdmZip(plainBuffer);
+  const entries = zip
+    .getEntries()
+    .sort((a, b) => a.entryName.localeCompare(b.entryName));
+
+  const rows = entries.slice(0, 300).map((entry) => `
+    <tr>
+      <td>${escapeHtml(entry.entryName)}</td>
+      <td style="text-align:right;">${entry.isDirectory ? '—' : escapeHtml(formatBytes(entry.header.size))}</td>
+      <td style="text-align:right;">${entry.isDirectory ? '—' : escapeHtml(formatBytes(entry.header.compressedSize))}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <div class="office-sheet">
+      <div class="office-sheet-title">Archive Contents · ${entries.filter((e) => !e.isDirectory).length} files</div>
+      <div class="office-table-wrap">
+        <table>
+          <thead><tr><th>Path</th><th style="text-align:right;">Size</th><th style="text-align:right;">Compressed</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="3"><em>Empty archive</em></td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
 }
 
 export async function buildOfficePreviewHtml(fileName, plainBuffer) {
@@ -211,15 +315,57 @@ export async function buildOfficePreviewHtml(fileName, plainBuffer) {
     if (ext === '.docx') {
       return await convertDocxToHtml(plainBuffer);
     }
-    if (ext === '.xlsx') {
+    if (ext === '.xlsx' || ext === '.xlsm') {
       return await convertXlsxToHtml(plainBuffer);
     }
-    if (ext === '.pptx') {
+    if (ext === '.csv') {
+      return convertCsvToHtml(plainBuffer, fileName);
+    }
+    if (ext === '.pptx' || ext === '.ppsx') {
       return convertPptxToHtml(plainBuffer);
+    }
+    if (ext === '.zip') {
+      return convertZipToHtml(plainBuffer);
     }
   } catch {
     return null;
   }
 
   return null;
+}
+
+export function inferPreviewMimeType(fileName = '', fallback = '') {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  const map = {
+    '.pdf': 'application/pdf',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.m4a': 'audio/mp4',
+    '.txt': 'text/plain',
+    '.md': 'text/markdown',
+    '.json': 'application/json',
+    '.csv': 'text/csv',
+    '.log': 'text/plain',
+    '.xml': 'application/xml',
+    '.html': 'text/plain',
+    '.css': 'text/plain',
+    '.js': 'text/plain',
+    '.jsx': 'text/plain',
+    '.ts': 'text/plain',
+    '.tsx': 'text/plain',
+    '.sol': 'text/plain',
+    '.py': 'text/plain',
+  };
+  return map[ext] || (fallback && fallback !== 'application/octet-stream' ? fallback : 'application/octet-stream');
 }

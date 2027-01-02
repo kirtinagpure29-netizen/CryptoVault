@@ -212,9 +212,22 @@ export const fileApi = {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.error || 'Could not decrypt and load file preview');
     }
+
+    const previewType = res.headers.get('x-cryptovault-preview-type') || 'binary';
+    const contentType = res.headers.get('content-type') || '';
+
+    if (previewType === 'office-html') {
+      const officeHtml = await res.text();
+      return { blob: null, officeHtml, contentType: 'text/html', previewType };
+    }
+
     const blob = await res.blob();
-    const contentType = res.headers.get('content-type') || blob.type || '';
-    return { blob, contentType };
+    return {
+      blob,
+      officeHtml: '',
+      contentType: contentType || blob.type || '',
+      previewType,
+    };
   },
 
  uploadToDrive: (mongoId) =>

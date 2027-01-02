@@ -13,7 +13,6 @@ import {
   ZoomIn,
   ZoomOut,
   FileText,
-  Archive,
   AlertCircle,
 } from 'lucide-react';
 import {
@@ -40,8 +39,24 @@ function inferMimeType(fileName = '', serverContentType = '') {
   if (lower.endsWith('.svg')) return 'image/svg+xml';
   if (lower.endsWith('.bmp')) return 'image/bmp';
   if (lower.endsWith('.pdf')) return 'application/pdf';
-  if (/\.(txt|json|csv|md|log|js|jsx|ts|tsx|html|css|xml)$/.test(lower)) return 'text/plain';
+  if (lower.endsWith('.mp4') || lower.endsWith('.m4v')) return 'video/mp4';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.ogg')) return 'audio/ogg';
+  if (lower.endsWith('.m4a')) return 'audio/mp4';
+  if (/\.(txt|json|csv|md|log|js|jsx|ts|tsx|html|css|xml|py|sol|yaml|yml)$/.test(lower)) {
+    return 'text/plain';
+  }
   return serverContentType || 'application/octet-stream';
+}
+
+function sanitizeOfficeHtml(rawHtml = '') {
+  return String(rawHtml)
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/\son[a-z]+="[^"]*"/gi, '')
+    .replace(/\son[a-z]+='[^']*'/gi, '');
 }
 
 export default function FilePreviewPage({ file, onNavigate }) {
@@ -49,14 +64,14 @@ export default function FilePreviewPage({ file, onNavigate }) {
     id: 'CV-1001',
     name: 'Project.pdf',
     category: 'Documents',
-    size: 42 * 1024 * 1024,
-    encryptedSize: 43.2 * 1024 * 1024,
-    fragments: 16,
-    version: 'v1.2',
+    size: 0,
+    encryptedSize: 0,
+    fragments: 1,
+    version: 'v1.0',
     recoveryEnabled: true,
     integrityStatus: 'Verified',
-    driveFileId: '1A9xK8mQp2_DriveEnc',
-    integrityRoot: '0x9f3a8c...41e2b7',
+    driveFileId: 'local',
+    integrityRoot: '0xpending',
   };
 
   const [passkey, setPasskey] = useState('');
@@ -68,12 +83,12 @@ export default function FilePreviewPage({ file, onNavigate }) {
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewMime, setPreviewMime] = useState('');
   const [textContent, setTextContent] = useState('');
+  const [officeHtml, setOfficeHtml] = useState('');
   const [previewError, setPreviewError] = useState('');
 
-  // State for raw encrypted ciphertext preview
   const [cipherLoading, setCipherLoading] = useState(false);
   const [cipherPreview, setCipherPreview] = useState(null);
-  const [cipherFormat, setCipherFormat] = useState('raw'); // 'raw' | 'base64' | 'hex'
+  const [cipherFormat, setCipherFormat] = useState('raw');
 
   const isTampered = currentFile.integrityStatus === 'Tamper Alert';
 
@@ -83,12 +98,12 @@ export default function FilePreviewPage({ file, onNavigate }) {
     };
   }, [previewUrl]);
 
-  // Reset & automatically fetch raw encrypted ciphertext when opening Preview
   useEffect(() => {
     setUnlocked(false);
     setPasskey('');
     setZoom(1);
     setTextContent('');
+    setOfficeHtml('');
     setPreviewError('');
     setCipherPreview(null);
     setPreviewUrl((prev) => {
@@ -124,23 +139,22 @@ export default function FilePreviewPage({ file, onNavigate }) {
     setUnlocking(true);
     try {
       if (currentFile.mongoId) {
-        const { blob, contentType } = await fileApi.decryptPreviewBlob(
-          currentFile.mongoId,
-          passkey
-        );
-        const mime = inferMimeType(currentFile.name, contentType);
-        setPreviewMime(mime);
+        const res = await fileApi.decryptPreviewBlob(currentFile.mongoId, passkey);
 
-        if (mime.startsWith('text/')) {
-          const text = await blob.text();
-          setTextContent(text);
-        } else {
-          const typedBlob = blob.type === mime ? blob : new Blob([blob], { type: mime });
-          const objectUrl = URL.createObjectURL(typedBlob);
-          setPreviewUrl(objectUrl);
+        if (res.previewType === 'office-html' && res.officeHtml) {
+          setOfficeHtml(sanitizeOfficeHtml(res.officeHtml));
+          setPreviewMime('text/html');
+        } else if (res.blob) {
+          const mime = inferMimeType(currentFile.name, res.contentType);
+          setPreviewMime(mime);
+          if (mime.startsWith('text/') || mime === 'application/json') {
+            const text = await res.blob.text();
+            setTextContent(text);
+          } else {
+            const typedBlob = res.blob.type === mime ? res.blob : new Blob([res.blob], { type: mime });
+            setPreviewUrl(URL.createObjectURL(typedBlob));
+          }
         }
-      } else {
-        await new Promise((r) => setTimeout(r, 600));
       }
       setUnlocked(true);
     } catch (err) {
@@ -155,6 +169,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
     setPreviewUrl('');
     setPreviewMime('');
     setTextContent('');
+    setOfficeHtml('');
     setPreviewError('');
     setUnlocked(false);
     setPasskey('');
@@ -162,14 +177,23 @@ export default function FilePreviewPage({ file, onNavigate }) {
   };
 
   const renderDecryptedContent = () => {
+    const lowerName = (currentFile.name || '').toLowerCase();
     const isImage =
       previewMime.startsWith('image/') ||
-      currentFile.category === 'Images' ||
-      /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(currentFile.name || '');
+      /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(lowerName);
+    const isPdf = previewMime === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isVideo = previewMime.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(lowerName);
+    const isAudio = previewMime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a)$/i.test(lowerName);
 
-    const isPdf =
-      previewMime === 'application/pdf' ||
-      /\.pdf$/i.test(currentFile.name || '');
+    if (officeHtml) {
+      return (
+        <div
+          className="office-preview-shell w-full"
+          style={{ transform: `scale(${zoom})`, transformOrigin: 'top center' }}
+          dangerouslySetInnerHTML={{ __html: officeHtml }}
+        />
+      );
+    }
 
     if (isImage && previewUrl) {
       return (
@@ -180,21 +204,36 @@ export default function FilePreviewPage({ file, onNavigate }) {
           <img
             src={previewUrl}
             alt={currentFile.name}
-            className="max-w-full max-h-[460px] rounded-lg object-contain border border-white/10 shadow-md"
+            className="max-w-full max-h-[520px] rounded-lg object-contain border border-white/10 shadow-md"
           />
-          <p className="text-xs text-[#9CA3AF] mt-3">{currentFile.name}</p>
         </div>
       );
     }
 
     if (isPdf && previewUrl) {
       return (
-        <div className="w-full h-[480px] rounded-lg overflow-hidden border border-white/10 bg-white">
-          <iframe
-            src={previewUrl}
-            title={currentFile.name}
-            className="w-full h-full border-0"
-          />
+        <div className="w-full h-[540px] rounded-lg overflow-hidden border border-white/10 bg-white">
+          <object data={previewUrl} type="application/pdf" className="w-full h-full">
+            <iframe src={previewUrl} title={currentFile.name} className="w-full h-full border-0" />
+          </object>
+        </div>
+      );
+    }
+
+    if (isVideo && previewUrl) {
+      return (
+        <div className="w-full flex justify-center bg-black rounded-lg p-3">
+          <video src={previewUrl} controls className="max-w-full max-h-[480px] rounded-md" />
+        </div>
+      );
+    }
+
+    if (isAudio && previewUrl) {
+      return (
+        <div className="w-full flex flex-col items-center gap-4 p-8">
+          <FileText size={28} color="#3B82F6" />
+          <p className="text-sm font-medium">{currentFile.name}</p>
+          <audio src={previewUrl} controls className="w-full max-w-md" />
         </div>
       );
     }
@@ -202,13 +241,13 @@ export default function FilePreviewPage({ file, onNavigate }) {
     if (textContent) {
       return (
         <div
-          className="fm-doc-sheet w-full overflow-auto max-h-[460px]"
+          className="fm-doc-sheet w-full overflow-auto max-h-[520px]"
           style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
               <FileText size={18} color="#3B82F6" />
-              <h3 style={{ fontSize: '0.95rem' }}>{currentFile.name}</h3>
+              <h3 className="text-sm font-semibold">{currentFile.name}</h3>
             </div>
             <Badge variant="cyan">Temporary Preview</Badge>
           </div>
@@ -219,35 +258,14 @@ export default function FilePreviewPage({ file, onNavigate }) {
       );
     }
 
-    if (currentFile.category === 'Archives') {
-      return (
-        <div className="fm-doc-sheet" style={{ transform: `scale(${zoom})` }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-            <Archive size={22} color="#3B82F6" />
-            <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name} — Archive Ready</h3>
-          </div>
-          <p style={{ fontSize: '0.84rem', marginBottom: '16px' }}>
-            Archive unlocked for preview. Use Download below to save the file locally.
-          </p>
-          <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
-            <Download size={16} />
-            Download Archive
-          </Button>
-        </div>
-      );
-    }
-
     return (
-      <div className="fm-doc-sheet" style={{ transform: `scale(${zoom})` }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <FileText size={22} color="#3B82F6" />
-            <h3 style={{ fontSize: '1.05rem' }}>{currentFile.name}</h3>
-          </div>
-          <Badge variant="cyan">Temporary Preview</Badge>
+      <div className="fm-doc-sheet">
+        <div className="flex items-center gap-2 mb-3">
+          <FileText size={20} color="#3B82F6" />
+          <h3 className="text-base font-semibold">{currentFile.name}</h3>
         </div>
-        <p style={{ fontSize: '0.85rem', marginBottom: '16px' }}>
-          This file format cannot be rendered inline in the browser. Use Download to open it locally.
+        <p className="text-sm mb-4">
+          Inline preview is not available for this binary format. Download to open it locally.
         </p>
         <Button variant="primary" onClick={() => onNavigate?.('download-confirm')}>
           <Download size={16} />
@@ -288,16 +306,15 @@ export default function FilePreviewPage({ file, onNavigate }) {
       />
 
       <div className="fm-preview-layout">
-        {/* Left: Secure Preview Stage */}
         <Card active={unlocked}>
           <div className="fm-preview-toolbar">
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Badge variant={unlocked ? 'cyan' : isTampered ? 'pink' : 'purple'}>
                 {unlocked ? <Unlock size={13} /> : <Lock size={13} />}
-                {unlocked ? 'Preview Active' : isTampered ? 'Blocked · Tamper Alert' : 'Encrypted File'}
+                {unlocked ? 'Temporary Preview Active' : isTampered ? 'Blocked · Tamper Alert' : 'Encrypted File'}
               </Badge>
               <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                {currentFile.category}
+                {unlocked ? 'Stored file remains encrypted' : currentFile.category}
               </span>
             </div>
 
@@ -307,7 +324,6 @@ export default function FilePreviewPage({ file, onNavigate }) {
                   variant="secondary"
                   onClick={() => setZoom((z) => Math.max(0.7, +(z - 0.1).toFixed(1)))}
                   style={{ height: '34px', padding: '0 10px' }}
-                  aria-label="Zoom out"
                 >
                   <ZoomOut size={15} />
                 </Button>
@@ -318,7 +334,6 @@ export default function FilePreviewPage({ file, onNavigate }) {
                   variant="secondary"
                   onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(1)))}
                   style={{ height: '34px', padding: '0 10px' }}
-                  aria-label="Zoom in"
                 >
                   <ZoomIn size={15} />
                 </Button>
@@ -336,7 +351,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
 
           <div className="fm-preview-stage">
             {unlocking ? (
-              <Loader label="Verifying passkey & preparing temporary preview..." />
+              <Loader label="Verifying passkey & preparing inline preview..." />
             ) : unlocked ? (
               renderDecryptedContent()
             ) : isTampered ? (
@@ -344,15 +359,13 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 <div className="fm-locked-icon">
                   <ShieldAlert size={30} color="#EF4444" />
                 </div>
-                <h3 style={{ fontSize: '1.15rem', marginBottom: '8px' }}>
-                  Preview Blocked
-                </h3>
-                <p style={{ fontSize: '0.87rem', marginBottom: '14px' }}>
+                <h3 className="text-lg mb-2">Preview Blocked</h3>
+                <p className="text-sm mb-3">
                   File integrity check failed. Run recovery in File Details before previewing.
                 </p>
                 <Button variant="primary" onClick={() => onNavigate?.('file-details')}>
                   <ShieldCheck size={17} />
-                  Inspect & Recover in Details
+                  Inspect & Recover
                 </Button>
               </div>
             ) : cipherLoading ? (
@@ -389,8 +402,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
                 </div>
 
                 <pre className="w-full flex-1 min-h-[240px] max-h-[320px] overflow-auto p-4 rounded-lg bg-black/40 border border-purple-500/30 font-mono text-xs text-purple-200 whitespace-pre-wrap break-all leading-relaxed">
-                  {displayedCiphertext ||
-                    '¥9@#kL!m$7vP&2xQz8^R*4wN+1bC... (Encrypted file content cannot be read without your passkey)'}
+                  {displayedCiphertext || 'Encrypted file content cannot be read without your passkey.'}
                 </pre>
 
                 <div className="flex items-center justify-between text-xs text-[#9CA3AF]">
@@ -406,7 +418,6 @@ export default function FilePreviewPage({ file, onNavigate }) {
           </div>
         </Card>
 
-        {/* Right: Passkey Unlock */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Card>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
@@ -414,7 +425,7 @@ export default function FilePreviewPage({ file, onNavigate }) {
               <h3 style={{ fontSize: '1.05rem' }}>Unlock Preview</h3>
             </div>
             <p style={{ fontSize: '0.83rem', marginBottom: '14px' }}>
-              Enter your personal passkey to temporarily view this file. The stored file remains encrypted in the vault.
+              Enter your personal passkey to preview PDF, PPTX, DOCX, XLSX, CSV, images, media, ZIP, and text files inline.
             </p>
 
             <form onSubmit={handleUnlockPreview}>
@@ -434,7 +445,6 @@ export default function FilePreviewPage({ file, onNavigate }) {
                     type="button"
                     onClick={() => setShowPasskey((v) => !v)}
                     style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}
-                    aria-label="Toggle passkey visibility"
                   >
                     {showPasskey ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>

@@ -109,3 +109,116 @@
     grid-template-columns: 1fr;
   }
 }
+.office-preview-shell {
+  width: 100%;
+  max-height: 540px;
+  overflow: auto;
+  padding: 18px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  transition: transform 180ms ease;
+}
+
+.office-doc {
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+
+.office-doc h1,
+.office-doc h2,
+.office-doc h3 {
+  color: var(--text-primary);
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
+
+.office-doc p { margin-bottom: 10px; }
+.office-doc ul, .office-doc ol { margin: 8px 0 12px 22px; }
+.office-doc img { max-width: 100%; border-radius: 8px; margin: 10px 0; }
+
+.office-sheet { margin-bottom: 20px; }
+.office-sheet-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #60a5fa;
+  margin-bottom: 8px;
+}
+
+.office-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.office-doc table,
+.office-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.office-doc th,
+.office-doc td,
+.office-table-wrap th,
+.office-table-wrap td {
+  border: 1px solid var(--border-color);
+  padding: 7px 10px;
+  text-align: left;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.office-doc th,
+.office-table-wrap th {
+  background: rgba(37, 99, 235, 0.16);
+  color: #93c5fd;
+  font-weight: 600;
+}
+
+.office-row-num {
+  width: 40px;
+  text-align: center !important;
+  color: var(--text-secondary) !important;
+  background: var(--bg-primary);
+}
+
+.office-slide {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.office-slide-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #60a5fa;
+  margin-bottom: 8px;
+}
+
+.office-slide-body p {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  margin-bottom: 6px;
+}
+
+.office-slide-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.office-slide-img {
+  max-width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}

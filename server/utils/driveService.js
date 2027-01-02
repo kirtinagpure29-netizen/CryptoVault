@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { google } from 'googleapis';
 import { buildCiphertextPreview } from './fileCrypto.js';
 import { buildOfficePreviewHtml } from './officeConverter.js';
+import { pdf } from 'pdf-to-img';
 
 const STATE_SECRET =
   process.env.DRIVE_STATE_SECRET ||
@@ -116,6 +117,52 @@ async function getOrCreateVaultFolder(drive) {
   return folderRes.data.id;
 }
 
+async function buildPdfPreviewHtml(originalName, plainBuffer, mimeType = '') {
+  const isPdf =
+    mimeType === 'application/pdf' ||
+    String(originalName || '').toLowerCase().endsWith('.pdf');
+  if (!isPdf || !Buffer.isBuffer(plainBuffer) || plainBuffer.length === 0) {
+    return null;
+  }
+
+  try {
+    const doc = await pdf(plainBuffer, { scale: 1.5 });
+    const MAX_PAGES = 25;
+    const MAX_EMBEDDED_BYTES = 6 * 1024 * 1024;
+    const pagesHtml = [];
+    let totalBytes = 0;
+    let pageNum = 0;
+    let truncated = false;
+
+    for await (const pageBuffer of doc) {
+      pageNum += 1;
+      if (pageNum > MAX_PAGES || totalBytes + pageBuffer.length > MAX_EMBEDDED_BYTES) {
+        truncated = true;
+        break;
+      }
+      totalBytes += pageBuffer.length;
+      pagesHtml.push(
+        `<div class="office-slide">
+          <div class="office-slide-head">Page ${pageNum}</div>
+          <img class="plain-img" src="data:image/png;base64,${pageBuffer.toString('base64')}" alt="Page ${pageNum}" />
+        </div>`
+      );
+    }
+
+    if (pagesHtml.length === 0) return null;
+    if (truncated) {
+      pagesHtml.push(
+        `<p style="text-align:center;color:#9ca3af;font-size:12px;margin-top:8px;">
+          Preview capped to keep decryption fast in Google Drive. Open CryptoVault App to view all pages.
+        </p>`
+      );
+    }
+    return pagesHtml.join('');
+  } catch {
+    return null;
+  }
+}
+
 async function buildDriveLockedHtml({
   originalName,
   vaultFileId,
@@ -126,12 +173,14 @@ async function buildDriveLockedHtml({
   driveKey,
   appUrl,
 }) {
-  const officeHtml = await buildOfficePreviewHtml(originalName, plainBuffer);
+  const officeHtml =
+    (await buildPdfPreviewHtml(originalName, plainBuffer, mimeType)) ||
+    (await buildOfficePreviewHtml(originalName, plainBuffer));
   const payloadBuffer = officeHtml ? Buffer.from(officeHtml, 'utf8') : plainBuffer;
   const payloadMime = officeHtml
     ? 'text/x-cryptovault-office-html'
     : mimeType || 'application/octet-stream';
-
+    
   const iv = crypto.randomBytes(16);
   const encKey = driveKey.subarray(0, 32);
   const macKey = driveKey.subarray(32, 64);
@@ -846,11 +895,13 @@ ${safeBase64}
         img.src = 'data:' + mime + ';base64,' + bytesToBase64(plainBytes);
         img.alt = PAYLOAD.fileName;
         container.appendChild(img);
-      } else if (mime === 'application/pdf') {
-        var frame = document.createElement('iframe');
-        frame.className = 'plain-pdf';
-        frame.src = 'data:application/pdf;base64,' + bytesToBase64(plainBytes);
-        container.appendChild(frame);
+      }  else if (mime === 'application/pdf') {
+        var pdfMsg = document.createElement('p');
+        pdfMsg.style.fontSize = '14px';
+        pdfMsg.style.color = '#d1d5db';
+        pdfMsg.textContent =
+          'Google Drive blocks embedded PDF frames. Re-upload this PDF to enable image-page preview, or open it in the CryptoVault App.';
+        container.appendChild(pdfMsg);
       } else {
         var msg = document.createElement('p');
         msg.style.fontSize = '14px';
