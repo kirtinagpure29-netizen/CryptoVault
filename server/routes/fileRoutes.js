@@ -1,5 +1,5 @@
 ﻿import { savePasskeyVaultEntry } from './passkeyVaultRoutes.js';
-﻿import express from 'express';
+import express from 'express';
 import multer from 'multer';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -35,6 +35,10 @@ import {
   checkDriveFileExists,
   uploadEncryptedFileToDrive,
 } from '../utils/driveService.js';
+import {
+  buildOfficePreviewHtml,
+  inferPreviewMimeType,
+} from '../utils/officeConverter.js';
 
 const router = express.Router();
 
@@ -337,8 +341,26 @@ router.post('/:id/decrypt-preview', async (req, res) => {
       }
     }
 
-    res.setHeader('Content-Type', file.mimeType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.originalName)}"`);
+    // Stored file stays encrypted in GridFS/disk; preview is built only in memory
+    const forceRaw = String(req.query?.raw || req.body?.raw || '') === 'true';
+    if (!forceRaw) {
+      const officeHtml = await buildOfficePreviewHtml(file.originalName, outputBuffer);
+      if (officeHtml) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('X-CryptoVault-Preview-Type', 'office-html');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(officeHtml);
+      }
+    }
+
+    const resolvedMime = inferPreviewMimeType(file.originalName, file.mimeType);
+    res.setHeader('Content-Type', resolvedMime);
+    res.setHeader('X-CryptoVault-Preview-Type', 'binary');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodeURIComponent(file.originalName)}"`
+    );
     res.send(outputBuffer);
   } catch (error) {
     res.status(500).json({ error: error.message || 'Decryption failed.' });
